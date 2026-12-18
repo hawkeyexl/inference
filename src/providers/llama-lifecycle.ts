@@ -18,6 +18,7 @@ import {
   aliasForTier,
   blobNameFor,
   defaultLlamaModelsDirectory,
+  hasModelFiles,
   isLlamaSelector,
   listModelDirectory,
   matchesModelBlob,
@@ -95,7 +96,8 @@ export async function ensureModel(
   if (local) return { state: "ready", bytes: local.bytes };
 
   const blob = blobNameFor(ref);
-  const present = (): boolean => modelFiles(context.directory, blob).length > 0;
+  const present = (): boolean =>
+    hasModelFiles(listModelDirectory(context.directory), blob);
   if (present()) return { state: "ready", bytes: bytesOf(context.directory, blob) };
 
   if (!options.runtime) await ensureRuntime(options.install);
@@ -142,7 +144,7 @@ export async function modelState(
   if (localFile(ref)) return "ready";
 
   const blob = blobNameFor(ref);
-  if (modelFiles(context.directory, blob).length > 0) return "ready";
+  if (hasModelFiles(listModelDirectory(context.directory), blob)) return "ready";
   if (lockIsHeld(context.directory, lockName(blob), DOWNLOAD_STALE_MS)) {
     return "downloading";
   }

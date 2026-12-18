@@ -34,6 +34,7 @@ interface LlamaModelEntry {
 | `gemma-4-e4b` | 4.22 GB | — | Apache-2.0 |
 | `gemma-4-12b` | 6.72 GB | — | Apache-2.0 |
 | `gemma-4-26b-a4b` | 14.25 GB | — | Apache-2.0 |
+| `qwen4-35b-a3b` | 36.24 GB | — | Apache-2.0 |
 | `gemma-4-e2b-q2` | 2.19 GB | — | Apache-2.0 |
 
 All entries are unsloth GGUF builds, ungated. Each is deep-frozen.
@@ -45,6 +46,19 @@ working; nothing selects them automatically.
 `gemma-4-e2b-q2` is kept only so existing pins resolve. **Do not choose it.** It does not
 reliably terminate: on a 12-page benchmark it left 6 pages unfinished at 120 seconds, with one
 still running at 400 seconds.
+
+`qwen4-35b-a3b` is Qwen4 35B-A3B, the only Qwen4 with open weights so far, released on
+2026-12-04. It is a mixture of experts with about 3B active parameters and a 20B n-gram embedding
+table, which unsloth ships as the second of two parts. The entry pins the first part, and the
+runtime fetches both. It is untiered: `auto` never picks a 36 GB download, and it has not been
+measured on this library's task. It needs a node-llama-cpp whose bundled llama.cpp loads the
+`qwen4exp` architecture of the released checkpoint; see
+[ADR 01021](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01021-add-qwen4-to-the-local-catalog-untiered.md).
+
+A decision model such as NVIDIA Nemotron 3.5 Decision is not in this catalog. It reads its input
+with bidirectional attention and scores options at a mask token, which this provider's
+letter-probability decisions cannot do. Run it on a server and use the
+[`systemone` provider](/inference/reference/providers/#local-decision-servers).
 
 The catalog is a **vetted default set, not a whitelist gate** — any Hugging Face GGUF reference or
 local `.gguf` path also works.

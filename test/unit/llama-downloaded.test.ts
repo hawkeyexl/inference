@@ -2,7 +2,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { LLAMA_MODELS, isModelDownloaded } from "../../src/index.js";
+import { LLAMA_MODELS, blobNameFor, isModelDownloaded } from "../../src/index.js";
+import { matchesModelBlob } from "../../src/providers/llama-models.js";
 
 const E4B = LLAMA_MODELS["gemma-4-e4b"]!.uri;
 
@@ -54,6 +55,39 @@ describe("isModelDownloaded", () => {
     const stem = downloadedName(E4B).replace(/\.gguf$/, "");
     writeFileSync(join(dir, `${stem}-00001-of-00002.gguf`), Buffer.alloc(8));
     expect(isModelDownloaded(E4B, dir)).toBe(true);
+  });
+
+  describe("for a catalog entry pinned to the first part of a split file", () => {
+    const QWEN4 = LLAMA_MODELS["qwen4-35b-a3b"]!.uri;
+    const part = (n: number) =>
+      downloadedName(QWEN4).replace("-00001-of-00002.gguf", `-0000${n}-of-00002.gguf`);
+
+    it("is false with only the first part on disk", () => {
+      writeFileSync(join(dir, part(1)), Buffer.alloc(8));
+      expect(isModelDownloaded("qwen4-35b-a3b", dir)).toBe(false);
+    });
+
+    it("is false while the second part is still a partial", () => {
+      writeFileSync(join(dir, part(1)), Buffer.alloc(8));
+      writeFileSync(join(dir, `${part(2)}.ipull`), Buffer.alloc(8));
+      expect(isModelDownloaded("qwen4-35b-a3b", dir)).toBe(false);
+    });
+
+    it("is true once every part is on disk", () => {
+      writeFileSync(join(dir, part(1)), Buffer.alloc(8));
+      writeFileSync(join(dir, part(2)), Buffer.alloc(8));
+      expect(isModelDownloaded("qwen4-35b-a3b", dir)).toBe(true);
+    });
+
+    it("counts both parts as the model's files", () => {
+      expect(matchesModelBlob(part(2), blobNameFor("qwen4-35b-a3b"))).toBe(true);
+      expect(
+        matchesModelBlob(
+          part(2).replace("UD-Q4_K_XL", "UD-Q2_K_XL"),
+          blobNameFor("qwen4-35b-a3b"),
+        ),
+      ).toBe(false);
+    });
   });
 
   it("does not look inside subdirectories", () => {
