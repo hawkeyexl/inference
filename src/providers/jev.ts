@@ -7,17 +7,21 @@
  * and cannot stand in for the providers that do answer `completeJSON`.
  *
  * The decision request shape was copied from this API (ADR 01013), so the
- * request mapping below is one-to-one. It lives in `toJevRequest` so there is
- * one place to change if Jev's wire format moves.
+ * request mapping is one-to-one. It lives in `systemone.ts`, shared with the
+ * `systemone` provider, because local decision servers now speak the same
+ * wire format (ADR 01020).
  */
 import { InferenceError } from "../types.js";
-import { normalizeDecision, validateDecideRequest } from "./decide.js";
-import type { DecideAnswer, DecideRequest, DecideResponse, DecisionProvider } from "./decide.js";
-import type {
-  CompleteJSONRequest,
-  CompleteJSONResponse,
-  TokenUsage,
-} from "./types.js";
+import { validateDecideRequest } from "./decide.js";
+import type { DecideRequest, DecideResponse, DecisionProvider } from "./decide.js";
+import {
+  fromSystemOneResponse,
+  parseSystemOneBody,
+  systemOneErrorDetail,
+  toSystemOneRequest,
+} from "./systemone.js";
+import type { SystemOneRequest } from "./systemone.js";
+import type { CompleteJSONRequest, CompleteJSONResponse } from "./types.js";
 
 export const DEFAULT_JEV_BASE_URL = "https://api.typesafe.ai";
 
@@ -39,14 +43,7 @@ export interface JevProviderOptions {
 }
 
 /** The body Jev's `/v1/systemone` takes. */
-export interface JevRequest {
-  model: string;
-  state: DecideRequest["state"];
-  questions: Record<
-    string,
-    { type: "choice"; instructions: string; criteria: Record<string, string> }
-  >;
-}
+export type JevRequest = SystemOneRequest;
 
 /**
  * Map a decision request onto Jev's. A choice question's `criteria` is an
@@ -54,15 +51,7 @@ export interface JevRequest {
  * ours, so nothing is rewritten.
  */
 export function toJevRequest(model: string, req: DecideRequest): JevRequest {
-  const questions: JevRequest["questions"] = {};
-  for (const [id, q] of Object.entries(req.questions)) {
-    questions[id] = {
-      type: "choice",
-      instructions: q.instructions,
-      criteria: { ...q.criteria },
-    };
-  }
-  return { model, state: req.state, questions };
+  return toSystemOneRequest(model, req);
 }
 
 export class JevProvider implements DecisionProvider {
@@ -120,7 +109,7 @@ export class JevProvider implements DecisionProvider {
       }
     }
     const body = await this.post(toJevRequest(this.model, req));
-    return fromJevResponse(body, req);
+    return fromSystemOneResponse(body, req, "Jev");
   }
 
   private async post(body: JevRequest): Promise<unknown> {
@@ -145,15 +134,11 @@ export class JevProvider implements DecisionProvider {
     }
     const text = await response.text().catch(() => "");
     if (!response.ok) throw this.httpError(response.status, text);
-    try {
-      return JSON.parse(text) as unknown;
-    } catch {
-      throw unreadable("the body is not JSON");
-    }
+    return parseSystemOneBody(text, "Jev");
   }
 
   private httpError(status: number, text: string): InferenceError {
-    const detail = detailOf(text);
+    const detail = systemOneErrorDetail(text);
     const suffix = detail ? `: ${detail}` : "";
     switch (status) {
       case 401:
@@ -175,63 +160,5 @@ export class JevProvider implements DecisionProvider {
       default:
         return new InferenceError(`Jev request failed with HTTP ${status}${suffix}`);
     }
-  }
-}
-
-function fromJevResponse(body: unknown, req: DecideRequest): DecideResponse {
-  const answersIn = asRecord(asRecord(body)?.["answers"]);
-  if (!answersIn) throw unreadable("it has no answers");
-  const answers: Record<string, DecideAnswer> = {};
-  for (const [id, question] of Object.entries(req.questions)) {
-    const answer = asRecord(answersIn[id]);
-    if (!answer) throw unreadable(`it has no answer for question "${id}"`);
-    if (answer["type"] !== "choice") {
-      throw unreadable(`the answer to "${id}" is not a choice`);
-    }
-    const probabilities = asRecord(answer["probabilities"]);
-    if (!probabilities) throw unreadable(`the answer to "${id}" has no probabilities`);
-    // Jev's own `choice` and `confidence` are not used: the shared rule derives
-    // both from the probabilities, so they mean the same on every provider.
-    answers[id] = normalizeDecision(
-      Object.keys(question.criteria),
-      probabilities as Record<string, number>,
-    );
-  }
-  const usage = usageOf(asRecord(asRecord(body)?.["usage"]));
-  return usage ? { answers, usage } : { answers };
-}
-
-function usageOf(usage: Record<string, unknown> | undefined): TokenUsage | undefined {
-  const input = usage?.["input_tokens"];
-  const output = usage?.["output_tokens"];
-  if (typeof input !== "number" || typeof output !== "number") return undefined;
-  return { inputTokens: input, outputTokens: output };
-}
-
-function unreadable(why: string): InferenceError {
-  return new InferenceError(`Jev returned a response this library cannot read: ${why}.`);
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
-/** Jev's explanation from an error body, or the start of the body itself. */
-function detailOf(text: string): string {
-  try {
-    const body = asRecord(JSON.parse(text) as unknown);
-    const error = body?.["error"];
-    const candidates = [
-      error,
-      asRecord(error)?.["message"],
-      body?.["message"],
-      body?.["detail"],
-    ];
-    const found = candidates.find((c): c is string => typeof c === "string" && c !== "");
-    return found ?? "";
-  } catch {
-    return text.trim().slice(0, 200);
   }
 }

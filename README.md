@@ -85,6 +85,11 @@ const provider = await makeProviderAsync({});
 | `llama-cpp` | GBNF grammar compiled from the schema | — (runs locally) | yes |
 | `mock` | scripted responses | — | synthetic |
 
+Two more providers answer decisions only, a probability for each of a fixed set of options:
+`jev`, TypeSafe's hosted model, and `systemone`, a decision model you run yourself, such as NVIDIA
+Nemotron 3.5 Decision on Ollama or llama-server. See
+[Decisions](https://hawkeyexl.github.io/inference/reference/providers/#decisions).
+
 Omit `provider` and the highest-priority one this machine can actually use is detected, ending at
 `llama-cpp` — which needs no key, and whose native binding is installed on demand into
 `~/.hawkeyexl-inference/runtime` if it is missing. That install warns once and is refused by

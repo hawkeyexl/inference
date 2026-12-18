@@ -73,6 +73,13 @@ export type { OpenAICompatProviderOptions } from "./providers/openai-compat.js";
 export { ClaudeCliProvider } from "./providers/claude-cli.js";
 export { DEFAULT_JEV_BASE_URL, JevProvider } from "./providers/jev.js";
 export type { JevProviderOptions } from "./providers/jev.js";
+export {
+  DEFAULT_SYSTEMONE_BASE_URL,
+  DEFAULT_SYSTEMONE_STATE_LIMIT,
+  NEMOTRON_DECISION_MODEL,
+  SystemOneProvider,
+} from "./providers/systemone.js";
+export type { SystemOneProviderOptions } from "./providers/systemone.js";
 export { MockProvider, mockVerdict } from "./providers/mock.js";
 export type {
   MockDecision,

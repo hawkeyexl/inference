@@ -64,7 +64,7 @@ machine with no credentials — see
 No provider specified. Detecting one probes the environment, the Claude CLI and the local
 model runtime, which cannot be done synchronously — use
 resolveProviderIdentityAsync/makeProviderAsync, or name a provider (anthropic, openai,
-claude-cli, jev, mock, llama-cpp).
+claude-cli, jev, systemone, mock, llama-cpp).
 ```
 
 You called the **synchronous** `makeProvider` or `resolveProviderIdentity` with `provider` omitted
@@ -76,7 +76,7 @@ or set to `"auto"`.
 
 ```text
 Model "gpt-4o-mini" was given without a provider, and a model name does not say which
-provider owns it. Name the provider too (anthropic, openai, claude-cli, jev, mock, llama-cpp),
+provider owns it. Name the provider too (anthropic, openai, claude-cli, jev, systemone, mock, llama-cpp),
 or drop the model to take the detected provider's default.
 ```
 
@@ -202,6 +202,98 @@ for a question you asked. A probability for an option the question did not have 
 
 **Fix:** report it with the request. If `baseUrl` points at a proxy, check what it returns.
 
+### `The systemone provider needs <VAR> set, because apiKeyEnv names it.`
+
+`apiKeyEnv` named a variable that is empty. A local server takes no key, so the provider sends one
+only when told to.
+
+**Fix:** export the variable, or leave `apiKeyEnv` unset unless the server was started with a key.
+
+### `systemone stateLimit must be a positive whole number of tokens, got <X>.`
+
+`systemone.stateLimit` was zero, negative, fractional or not a number.
+
+**Fix:** pass the tokens your server accepts for the state plus the longest question.
+
+### `The systemone provider answers decisions only and cannot generate JSON.`
+
+`completeJSON` was called on a `systemone` provider. A decision model such as Nemotron 3.5
+Decision returns a probability for each option and generates no text.
+
+**Fix:** check `canDecide(provider)` and call `decide()`, or choose another provider for
+`completeJSON`.
+
+### `No System One server answered at <URL> (<CAUSE>).`
+
+```text
+No System One server answered at http://127.0.0.1:11434 (ECONNREFUSED). Start one, for example
+`ollama pull nemotron-3.5-decision:8b-gguf-nvfp4` with Ollama running, or point baseUrl at
+llama-server, vLLM or SGLang serving a decision model.
+```
+
+Nothing is listening at `baseUrl`, or the connection failed. `<CAUSE>` is the socket error.
+
+**Fix:** start the server, or set `baseUrl` to where it listens. llama-server defaults to port
+8080, vLLM to 8000, SGLang to 30000.
+
+### `The System One server at <URL> timed out after <N>ms.`
+
+```text
+The System One server at <URL> timed out after <N>ms. The first request after a start loads
+the model; raise timeoutMs if that is what took the time.
+```
+
+The server accepted the connection but did not answer within `timeoutMs`, 120000 unless you set it.
+
+**Fix:** raise `timeoutMs` for a cold start or a large request, or check the server's own log.
+
+### `The System One server at <URL> rejected the request as invalid (HTTP 400)`
+
+The server validated the request and refused it, with HTTP 400 or 422. The message ends with its
+reason: too many options or questions for the model, or state beyond its context, are the usual
+causes.
+
+**Fix:** act on that reason, or start the server with a larger context.
+
+### `The System One server at <URL> refused the request (HTTP 401).`
+
+The server wants a key, with HTTP 401 or 403.
+
+**Fix:** set `apiKeyEnv` to the variable holding the key the server was started with.
+
+### `The System One server at <URL> has no /v1/systemone endpoint, or does not serve model "<M>" (HTTP 404)`
+
+The server has no decision endpoint, or does not know the model name sent.
+
+**Fix:** pull or load the model under that name (`ollama pull <M>`), set `model` to the name the
+server expects, or upgrade a runtime that predates decision-model support.
+
+### `The System One server at <URL> is serving a model that is not a decision model (HTTP 501)`
+
+llama-server answers 501 when the model it loaded is a text model.
+
+**Fix:** start it with a decision model such as Nemotron 3.5 Decision.
+
+### `The System One server at <URL> failed with HTTP <N>`
+
+Any other non-success status. The message ends with the server's reason or the start of its body.
+
+**Fix:** read the reason and the server's log.
+
+### `The System One server at <URL> returned a response this library cannot read: <WHY>.`
+
+The server answered 200 with a body that is not JSON, or lacks the answer or the probabilities for
+a question you asked, or answers with another question type. A body that is not JSON reads:
+
+```text
+The System One server at <URL> returned a response this library cannot read: the body is not JSON.
+```
+
+Jev's equivalent is the message above.
+
+**Fix:** check that `baseUrl` points at the decision server itself and not a proxy, and report it
+with the request.
+
 ### `Timed out waiting for another process to install node-llama-cpp into <DIR>`
 
 Another process holds the prefix lock. Concurrent runs serialise so two npm processes never write
@@ -303,9 +395,9 @@ constructed.
 
 **Fix:** pass `session`, the name later calls and `releaseModelHost` refer to.
 
-### `Unknown provider "<P>". Available: anthropic, openai, claude-cli, jev, mock, llama-cpp.`
+### `Unknown provider "<P>". Available: anthropic, openai, claude-cli, jev, systemone, mock, llama-cpp.`
 
-A `provider` value outside the five. Usually a typo, or free text arriving from a CLI flag.
+A `provider` value outside the seven. Usually a typo, or free text arriving from a CLI flag.
 
 **Fix:** use one of the listed names. If the value came from user input, validate it before building
 the spec — every existing consumer does exactly this.
