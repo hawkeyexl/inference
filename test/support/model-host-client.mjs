@@ -1,7 +1,7 @@
 /**
  * A second, separate client process: one call through a running model host,
- * printed as JSON. Run with `--import ts-hooks.mjs` and
- * `--experimental-transform-types`. MODEL_HOST_CLIENT holds the provider's
+ * printed as JSON. Run with `--import ts-hooks.mjs`.
+ * MODEL_HOST_CLIENT holds the provider's
  * model and options.
  */
 const { LlamaCppProvider } = await import("../../src/index.js");

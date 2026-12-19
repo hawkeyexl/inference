@@ -420,7 +420,6 @@ live("live llama-cpp provider", () => {
         execArgv: [
           "--import",
           pathToFileURL(resolve("test/support/ts-hooks.mjs")).href,
-          "--experimental-transform-types",
           "--disable-warning=ExperimentalWarning",
         ],
       });
