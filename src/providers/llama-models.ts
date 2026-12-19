@@ -165,8 +165,8 @@ export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
       notes:
         "Qwen4, the only open-weight size released (2026-12-04). MoE: 35B total, " +
         "about 3B active, plus a 20B n-gram embedding table. Hybrid attention " +
-        "(Gated DeltaNet and Qwen Sparse Attention), so it needs a node-llama-cpp " +
-        "whose llama.cpp loads the qwen4exp architecture. Not measured on this " +
+        "(Gated DeltaNet and Qwen Sparse Attention). Needs a node-llama-cpp whose " +
+        "llama.cpp has Qwen4's tokenizer (#33626, 2026-12-03); 3.22.4 does not. Not measured on this " +
         "library's task, so it is not a tier. Wants a large GPU or 128 GB of RAM.",
     },
     "nemotron-3.5-decision-8b": {

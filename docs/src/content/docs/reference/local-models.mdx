@@ -53,8 +53,10 @@ still running at 400 seconds.
 2026-12-04. It is a mixture of experts with about 3B active parameters and a 20B n-gram embedding
 table, which unsloth ships as the second of two parts. The entry pins the first part, and the
 runtime fetches both. It is untiered: `auto` never picks a 36 GB download, and it has not been
-measured on this library's task. It needs a node-llama-cpp whose bundled llama.cpp loads the
-`qwen4exp` architecture of the released checkpoint; see
+measured on this library's task. No node-llama-cpp release loads it yet: 3.22.4 bundles a
+llama.cpp from before Qwen4's tokenizer (llama.cpp #33626, 2026-12-03) and fails with
+`unknown pre-tokenizer type: 'qwen4'`. Until a release bundles a newer llama.cpp, serve it with
+llama-server and use the `openai` provider; see
 [ADR 01021](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01021-add-qwen4-to-the-local-catalog-untiered.md).
 
 `nemotron-3.5-decision-8b` is NVIDIA Nemotron 3.5 Decision, a decision model: `decide()` runs it

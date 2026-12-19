@@ -68,9 +68,9 @@ the first part alone counted as a downloaded model. For single-file entries noth
 
 ### What is not claimed
 
-- That node-llama-cpp 3.22.4 loads this checkpoint. Its llama.cpp has the architecture, but it
-  predates both the release and later changes to the loader. The peer range is `^3.22.4` for the
-  catalog as a whole; a load that fails names the architecture in llama.cpp's own error.
+- That node-llama-cpp 3.22.4 loads this checkpoint. Measured on 2026-12-19, it does not; see
+  "Measured" below. The peer range is `^3.22.4` for the catalog as a whole; a load that fails names
+  the cause in llama.cpp's own error.
 - That decisions work well on it. ADR 01016 turns thinking off for templates node-llama-cpp maps to
   `QwenChatWrapper` or `Gemma4ChatWrapper`. Qwen4's template controls thinking with
   `reasoning_effort` (or `enable_thinking`), and node-llama-cpp 3.22.4 has no Qwen4 wrapper, so
@@ -79,6 +79,23 @@ the first part alone counted as a downloaded model. For single-file entries noth
 
 Neither could be run while this was written: the weights are 36 GB and no machine with them was
 available.
+
+### Measured, 2026-12-19
+
+With both parts on disk (sizes matching the pin), `INFERENCE_LIVE_LLAMA=1
+INFERENCE_LIVE_DECIDE_MODEL=<first part>` fails to load on node-llama-cpp 3.22.4:
+`error loading model vocabulary: unknown pre-tokenizer type: 'qwen4'`. Its bundled llama.cpp
+(`v1.0.0`, 2026-11-13) predates Qwen4's tokenizer, which arrived in llama.cpp #33626 on
+2026-12-03. No node-llama-cpp release bundles a later llama.cpp, so the decision question above
+stays open.
+
+The checkpoint itself is sound: llama-server b13512 loads the same two files, and the `openai`
+provider's `completeJSON` against it answered a three-field schema correctly (`cat`, hook skipped,
+no rain).
+
+Building node-llama-cpp from b13512 source is the other route. On the machine measured it failed
+for want of a newer toolchain: MSVC 19.36 (Visual Studio 17.6) hits an internal compiler error in
+llama.cpp's `common/peg-parser.h`, and CUDA had no Visual Studio integration.
 
 ### Consequences
 
