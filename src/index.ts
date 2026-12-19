@@ -198,3 +198,25 @@ export {
   runEnsemble,
 } from "./judge/ensemble.js";
 export type { EnsembleOptions } from "./judge/ensemble.js";
+
+// Speech — local text-to-speech with Kokoro, phonemized without GPL code (ADR 01022)
+export {
+  DEFAULT_VOICE,
+  KOKORO_VOICES,
+  defaultSpeechRuntime,
+  synthesize,
+} from "./speech/synthesize.js";
+export type {
+  SpeechQuality,
+  SpeechRuntime,
+  SynthesizeRequest,
+  SynthesizeResult,
+} from "./speech/synthesize.js";
+export type { Guess } from "./speech/phonemize.js";
+export {
+  BUILTIN_PRONUNCIATIONS,
+  mergePronunciations,
+  validatePronunciations,
+} from "./speech/pronunciations.js";
+export type { Pronunciation, Pronunciations } from "./speech/pronunciations.js";
+export { SPEECH_FILES, defaultSpeechDirectory } from "./speech/models.js";

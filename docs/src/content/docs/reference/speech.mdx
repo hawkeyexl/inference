@@ -1,0 +1,103 @@
+---
+title: Speech reference
+description: synthesize(), its voices, pronunciation tables, the SpeechRuntime seam, and the files speech downloads.
+sidebar:
+  order: 7
+---
+
+Everything exported for local speech. For using it, see [speaking text locally](/inference/local/speech/).
+
+## synthesize
+
+```ts
+function synthesize(request: SynthesizeRequest, runtime?: SpeechRuntime): Promise<SynthesizeResult>;
+
+interface SynthesizeRequest {
+  text: string;
+  voice?: string;                 // default "af_heart"
+  speed?: number;                 // default 1
+  pronunciations?: Pronunciations;
+  language?: string;              // "en-US" only
+  quality?: "full" | "int8";      // default "full"
+}
+
+interface SynthesizeResult {
+  samples: Float32Array;          // mono, -1 to 1
+  sampleRate: number;             // 24000
+  phonemes: string;               // what was spoken, in Kokoro's symbols
+  guessed: { word: string; phonemes: string }[];
+}
+```
+
+It throws an `InferenceError` for an unknown voice, a language other than English, empty text, an invalid
+pronunciation table, and a clip far too short (dropped words) or far too long (the model ran on) for its phonemes.
+
+## Voices
+
+`KOKORO_VOICES` maps each English voice to its speaker id. `DEFAULT_VOICE` is `af_heart`.
+
+| Prefix | Voices |
+|---|---|
+| `af_` US female | `alloy`, `aoede`, `bella`, `heart`, `jessica`, `kore`, `nicole`, `nova`, `river`, `sarah`, `sky` |
+| `am_` US male | `adam`, `echo`, `eric`, `fenrir`, `liam`, `michael`, `onyx`, `puck`, `santa` |
+| `bf_` UK female | `alice`, `emma`, `isabella`, `lily` |
+| `bm_` UK male | `daniel`, `fable`, `george`, `lewis` |
+
+UK voices read US pronunciations.
+
+## Pronunciations
+
+```ts
+type Pronunciation = string | { say: string } | { phonemes: string };
+type Pronunciations = Readonly<Record<string, Pronunciation>>;
+
+const BUILTIN_PRONUNCIATIONS: Pronunciations;
+function validatePronunciations(table: Record<string, unknown>): asserts table is Pronunciations;
+function mergePronunciations(...tables: (Pronunciations | undefined)[]): Pronunciations;
+```
+
+- A string, or `{ say }`, is a respelling, phonemized like any other text.
+- `{ phonemes }` is exact, in Kokoro's symbols: IPA, with `A`, `I`, `O`, `W` and `Y` for the diphthongs in "day",
+  "my", "go", "now" and "boy", and `ˈ` before the stressed syllable.
+- A key with a capital letter matches that case only. A lowercase key matches any case. Keys match whole words, the
+  longest phrase first, and also the parts of a `camelCase` name.
+- `synthesize()` merges the caller's table over `BUILTIN_PRONUNCIATIONS`. Later tables win.
+
+## How a word is read
+
+In order: the pronunciation table, Misaki's US dictionaries, inflections of a dictionary word (`-s`, `-es`, `-ies`,
+`-ed`, `-ing`, `'s`), all-capitals acronyms spelled out, `camelCase` split into words, numbers as words, then the
+learned fallback. Only the fallback's words are reported in `guessed`.
+
+## SpeechRuntime
+
+```ts
+interface SpeechRuntime {
+  dictionaries(): Promise<{ gold: Record<string, Entry>; silver: Record<string, Entry> }>;
+  fallback(word: string): Promise<string>;   // espeak-style IPA
+  generate(sentences: string[], sid: number, speed: number, quality: "full" | "int8"):
+    Promise<{ samples: Float32Array; sampleRate: number }>;
+}
+
+function defaultSpeechRuntime(): SpeechRuntime;
+```
+
+The seam for testing without weights. The default runtime downloads on first use and keeps each model loaded for the
+life of the process.
+
+## Files and packages
+
+`SPEECH_FILES` lists every file speech can download, each pinned to a revision and a SHA-256. They go to
+`defaultSpeechDirectory()`, which is `speech/` inside the models directory (`INFERENCE_MODELS_DIR` overrides it).
+
+| File | Size | License |
+|---|---:|---|
+| Kokoro v1.0 model | 326 MB | Apache-2.0 |
+| Kokoro v1.0 int8 model, for `quality: "int8"` | 114 MB | Apache-2.0 |
+| Kokoro voices and tokens | 28 MB | Apache-2.0 |
+| Misaki US dictionaries | 6 MB | Apache-2.0 |
+| ByT5 fallback (`g2p-mbyt5-12l-ipa-childes-espeak`) | 48 MB | Apache-2.0 |
+
+The fallback model downloads only when a word reaches it. The packages `sherpa-onnx-node` (Apache-2.0) and
+`onnxruntime-web` (MIT) install into the runtime directory on first use. `INFERENCE_NO_AUTO_INSTALL` refuses every
+install and download.

@@ -58,7 +58,7 @@ Chosen option: **1, Kokoro with a GPL-free phonemizer**, in a new speech module 
 The contract:
 
 ```ts
-synthesize({ text, voice?, speed?, pronunciations?, language? })
+synthesize({ text, voice?, speed?, pronunciations?, language?, quality? }, runtime?)
   -> { samples: Float32Array, sampleRate: number, phonemes: string, guessed: { word, phonemes }[] }
 ```
 
@@ -71,8 +71,11 @@ synthesize({ text, voice?, speed?, pronunciations?, language? })
 - **Pronunciations** map a word or phrase to a respelling (a string, or `{ say }`) or to exact phonemes
   (`{ phonemes }`). Keys with a capital letter match that case; lowercase keys match any case. Matching is on whole
   words, longest phrase first. Invalid entries throw before anything is synthesized.
-- **The clip-length guard**: a clip shorter than 30 ms per input character, or longer than 240 ms, throws. That
+- **The clip-length guard**: a clip shorter than 25 ms per phoneme symbol (less 300 ms), or longer than 250 ms (plus
+  1 s), throws. That
   catches dropped words and runaway output, the two silent failures the spike hit.
+- **`quality`** is `"full"` (the 326 MB model) or `"int8"` (114 MB). Both share the voices.
+- **`runtime`** is the seam for testing without weights, as `LlamaRuntime` is for the LLM provider.
 - **Packages** `sherpa-onnx-node` and `onnxruntime-web` install on first use into the library's runtime directory,
   through the same installer as `node-llama-cpp`, which is generalized to any optional package. `onnxruntime-web` is
   only installed when a word reaches the fallback.

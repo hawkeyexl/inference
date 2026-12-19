@@ -1,0 +1,77 @@
+---
+title: Speaking text locally
+description: Turn English text into speech on CPU with synthesize(), and fix the words it has to guess.
+sidebar:
+  order: 4
+---
+
+import { Aside, Code } from '@astrojs/starlight/components';
+import synthesizeSpeech from '@examples/synthesize-speech.mjs?raw';
+
+`synthesize()` turns English text into audio on your machine: no key, no account, no network after the first
+download. It uses [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) and returns raw samples for you to write, mix
+or mux.
+
+Every export is in the [speech reference](/inference/reference/speech/).
+
+## Speak a line
+
+```js
+import { synthesize } from "@hawkeyexl/inference";
+
+const { samples, sampleRate, guessed } = await synthesize({ text: "Click New project." });
+```
+
+`samples` is mono float audio from -1 to 1, at `sampleRate` (24 kHz). Pick another voice with `voice`, such as
+`am_michael` or `bf_emma`, and change the pace with `speed`.
+
+The first call installs two packages into the library's runtime directory and downloads about 400 MB of weights into
+its models directory, the same places the [local LLM provider](/inference/local/) uses. Set
+`INFERENCE_NO_AUTO_INSTALL=1` to refuse both. `quality: "int8"` uses a model a third the size.
+
+<Aside type="caution">
+English only, for now. Any other `language` throws an `InferenceError`.
+</Aside>
+
+## Fix the words it guessed
+
+Kokoro speaks phonemes, not letters. Most words come from dictionaries, and inflections, `camelCase` names, acronyms
+and numbers are worked out from them. A word nothing resolves is predicted from its spelling, and returned in
+`guessed`, because a prediction can be wrong.
+
+A pronunciation table fixes a word for good. A value is a respelling made of ordinary words, or exact phonemes:
+
+```js
+await synthesize({
+  text: "Open Grafana, then run kubectl.",
+  pronunciations: {
+    kubectl: "cube control",
+    Grafana: { phonemes: "ɡɹəfˈɑnə" },
+  },
+});
+```
+
+- A key with a capital letter matches that case only; a lowercase key matches any case.
+- Keys match whole words. A phrase key such as `"Doc Detective"` wins over a shorter one.
+- Your table is merged over a built-in list of common tech terms, such as `JSON`, `SQL`, `stdout` and `kubectl`.
+  Yours wins.
+
+A bad table throws before anything is synthesized.
+
+## Try it without weights
+
+This sample injects a stand-in runtime, the same seam the library's own tests use, so it runs with nothing
+downloaded:
+
+<Code code={synthesizeSpeech} lang="js" title="examples/synthesize-speech.mjs" />
+
+{/* test {"testId":"synthesize-speech","description":"synthesize() through an injected runtime: a guessed word, a pronunciation fix, and a refused voice."} */}
+{/* step {"description":"A word nothing resolves is reported as guessed","runCode":{"language":"javascript","code":"process.stdout.write(require('node:child_process').execFileSync('node',['examples/synthesize-speech.mjs'],{encoding:'utf8',stdio:['ignore','pipe','inherit']}))","stdio":"guessed: Grafana"}} */}
+{/* step {"description":"A pronunciation entry removes the guess","runCode":{"language":"javascript","code":"process.stdout.write(require('node:child_process').execFileSync('node',['examples/synthesize-speech.mjs'],{encoding:'utf8',stdio:['ignore','pipe','inherit']}))","stdio":"guessed after the fix: 0"}} */}
+{/* step {"description":"A voice that isn't English is refused","runCode":{"language":"javascript","code":"process.stdout.write(require('node:child_process').execFileSync('node',['examples/synthesize-speech.mjs'],{encoding:'utf8',stdio:['ignore','pipe','inherit']}))","stdio":"refused: true"}} */}
+{/* test end */}
+
+## When a clip is wrong
+
+`synthesize()` throws rather than return a clip that is far too short for its text, which means words were dropped,
+or far too long, which means the model ran on. Neither is ever returned as audio.
