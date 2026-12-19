@@ -18,14 +18,21 @@ interface SynthesizeRequest {
   speed?: number;                 // default 1
   pronunciations?: Pronunciations;
   language?: string;              // "en-US" only
-  quality?: "full" | "int8";      // default "full"
+  quality?: SpeechQuality;        // default "full"
 }
+
+type SpeechQuality = "full" | "int8";
 
 interface SynthesizeResult {
   samples: Float32Array;          // mono, -1 to 1
   sampleRate: number;             // 24000
   phonemes: string;               // what was spoken, in Kokoro's symbols
-  guessed: { word: string; phonemes: string }[];
+  guessed: Guess[];
+}
+
+interface Guess {
+  word: string;                   // as written
+  phonemes: string;               // what the fallback predicted
 }
 ```
 
