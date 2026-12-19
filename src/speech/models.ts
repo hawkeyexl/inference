@@ -8,12 +8,17 @@
  */
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
 import { InferenceError } from "../types.js";
 import { defaultLlamaModelsDirectory } from "../providers/llama-models.js";
+import { withDirLock } from "../providers/llama-install.js";
+
+/** Kokoro's model is 326 MB; allow a slow link, as GGUF downloads do. */
+const DOWNLOAD_WAIT_MS = 2 * 60 * 60 * 1000;
+const DOWNLOAD_STALE_MS = 6 * 60 * 60 * 1000;
 
 export interface SpeechFile {
   /** Where it lives under the speech directory. */
@@ -128,13 +133,31 @@ export async function ensureSpeechFiles(
       const dest = join(directory, ...f.path.split("/"));
       let p = inFlight.get(dest);
       if (!p) {
-        p = download(f, dest, fetchFn).finally(() => inFlight.delete(dest));
+        p = downloadLocked(f, dest, fetchFn).finally(() => inFlight.delete(dest));
         inFlight.set(dest, p);
       }
       return p;
     }),
   );
   return paths;
+}
+
+/** One process per file: two writing one `.part` corrupt each other's download. */
+async function downloadLocked(file: SpeechFile, dest: string, fetchFn: typeof fetch): Promise<void> {
+  mkdirSync(dirname(dest), { recursive: true });
+  await withDirLock(
+    dirname(dest),
+    async () => {
+      if (!existsSync(dest)) await download(file, dest, fetchFn);
+    },
+    {
+      name: `${basename(dest)}.lock`,
+      isDone: () => existsSync(dest),
+      what: `download ${file.path}`,
+      waitMs: DOWNLOAD_WAIT_MS,
+      staleMs: DOWNLOAD_STALE_MS,
+    },
+  );
 }
 
 async function download(file: SpeechFile, dest: string, fetchFn: typeof fetch): Promise<void> {

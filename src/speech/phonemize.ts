@@ -90,12 +90,15 @@ const SIBILANT = /[szʃʒʧʤ]$/;
 const plural = (base: string): string =>
   base + (SIBILANT.test(base) ? "ᵻz" : VOICELESS.test(base) ? "s" : "z");
 
-const WORD = /[A-Za-z0-9]+(?:['’][A-Za-z]+)*/y;
+// A dot or apostrophe between letters or digits is inside the word: 2.5,
+// example.com, Node.js, don't. Letters are any script's, so café stays whole.
+const WORD = /[\p{L}\p{M}0-9]+(?:[.'’][\p{L}\p{M}0-9]+)*/uy;
 
 type Token = { kind: "word"; text: string } | { kind: "punct"; text: string };
 
 function tokenize(text: string): Token[] {
   const tokens: Token[] = [];
+  text = text.normalize("NFC");
   for (let i = 0; i < text.length; ) {
     WORD.lastIndex = i;
     const m = WORD.exec(text);
@@ -181,6 +184,17 @@ export function createPhonemizer(options: PhonemizerOptions): {
     }
     const hit = dict(w);
     if (hit) return hit;
+    if (w.includes(".")) {
+      // 2.5 is "two point five"; example.com and 5.6.3 are read with "dot".
+      const decimal = /^\d+\.\d+$/.test(w);
+      const out: string[] = [];
+      for (const [k, part] of w.split(".").entries()) {
+        if (k > 0) out.push(await word(decimal ? "point" : "dot", guessed, false));
+        if (decimal && k > 0) for (const d of part) out.push(await word(numberWords(d)[0]!, guessed, false));
+        else out.push(await word(part, guessed, useTable));
+      }
+      return out.join(" ");
+    }
     if (/^[A-Z]{2,6}$|^[A-Z]{1,6}s$/.test(w)) {
       const letters = w.replace(/s$/, "").split("").map((c) => dict(c));
       if (letters.every(Boolean)) return letters.join("") + (w.endsWith("s") ? "z" : "");
@@ -225,9 +239,20 @@ export function createPhonemizer(options: PhonemizerOptions): {
     let cur = "";
     let quoteOpen = false;
     let attachNext = false;
+    let hasWord = false;
     const emit = (ph: string): void => {
       cur += (cur === "" || attachNext ? "" : " ") + ph;
       attachNext = false;
+      hasWord = true;
+    };
+    // Punctuation with no word of its own (an ellipsis, a closing quote)
+    // belongs to the sentence before it: Kokoro can't speak it alone.
+    const flush = (): void => {
+      const s = cur.trim();
+      if (hasWord) sentences.push(s);
+      else if (s !== "" && sentences.length > 0) sentences[sentences.length - 1] += s;
+      cur = "";
+      hasWord = false;
     };
 
     for (let i = 0; i < tokens.length; i++) {
@@ -240,10 +265,7 @@ export function createPhonemizer(options: PhonemizerOptions): {
           attachNext = true;
         } else {
           cur += t.text;
-          if (".!?".includes(t.text)) {
-            sentences.push(cur.trim());
-            cur = "";
-          }
+          if (".!?".includes(t.text)) flush();
         }
         continue;
       }
@@ -264,7 +286,7 @@ export function createPhonemizer(options: PhonemizerOptions): {
       }
       emit(await word(t.text, guessed, true));
     }
-    if (cur.trim() !== "") sentences.push(cur.trim());
+    flush();
     return { sentences, guessed: [...guessed.values()] };
   }
 

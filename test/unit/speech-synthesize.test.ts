@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { InferenceError } from "../../src/index.js";
 import type { Dictionaries } from "../../src/speech/phonemize.js";
-import { KOKORO_VOICES, synthesize, type SpeechRuntime } from "../../src/speech/synthesize.js";
+import { importSpeechPackage, KOKORO_VOICES, synthesize, type SpeechRuntime } from "../../src/speech/synthesize.js";
 
 const dicts = JSON.parse(
   readFileSync(new URL("../fixtures/misaki-us-subset.json", import.meta.url), "utf8"),
@@ -95,5 +95,28 @@ describe("synthesize", () => {
 
   it("fails a clip far too long for its phonemes: the model ran on", async () => {
     await expect(synthesize({ text: "Open the page and click the button." }, runtime(900))).rejects.toThrow(/ran on/);
+  });
+});
+
+describe("synthesize's speed", () => {
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY])("rejects speed %s before generating", async (speed) => {
+    const rt = runtime();
+    await expect(synthesize({ text: "Open the page.", speed }, rt)).rejects.toThrow(/speed/);
+    expect(rt.calls).toEqual([]);
+  });
+
+  it("rejects text that is only punctuation as unspeakable", async () => {
+    await expect(synthesize({ text: "..." }, runtime())).rejects.toThrow(/Nothing/);
+  });
+});
+
+describe("loading a speech package", () => {
+  it("uses the consumer's own copy without installing", async () => {
+    const own = { OfflineTts: class {} };
+    const mod = await importSpeechPackage(
+      { name: "sherpa-onnx-node", spec: "sherpa-onnx-node@~2.0.4", shim: "s.mjs", need: "Speech synthesis" },
+      { probeImport: () => Promise.resolve(own), env: { INFERENCE_NO_AUTO_INSTALL: "1" } },
+    );
+    expect(mod).toBe(own);
   });
 });

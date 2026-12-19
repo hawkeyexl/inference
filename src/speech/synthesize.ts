@@ -3,7 +3,12 @@
  */
 import { readFileSync } from "node:fs";
 import { InferenceError } from "../types.js";
-import { importOptionalPackage, type OptionalPackage } from "../providers/llama-install.js";
+import {
+  importOptionalPackage,
+  isModuleNotFound,
+  type OptionalPackage,
+  type RuntimeInstallOptions,
+} from "../providers/llama-install.js";
 import { ensureSpeechFiles, SPEECH_FILES } from "./models.js";
 import { assertEnglish, createPhonemizer, type Dictionaries, type FallbackFn, type Guess } from "./phonemize.js";
 import {
@@ -82,6 +87,9 @@ export async function synthesize(
   if (request.text.trim() === "") throw new InferenceError("Can't synthesize empty text.");
   if (request.pronunciations) validatePronunciations(request.pronunciations);
   const speed = request.speed ?? 1;
+  if (!Number.isFinite(speed) || speed <= 0) {
+    throw new InferenceError(`speed must be a positive number (1 is normal); got ${String(speed)}.`);
+  }
   const quality = request.quality ?? "full";
 
   const phonemizer = createPhonemizer({
@@ -124,6 +132,28 @@ const ORT_WEB: OptionalPackage = {
   need: "Speech synthesis",
   alternative: "add the word to a pronunciation table",
 };
+
+/**
+ * The consumer's own copy first, then the library's prefix, installing there
+ * if needed: the order the llama-cpp provider uses, so `npm i <package>` is
+ * real advice under INFERENCE_NO_AUTO_INSTALL.
+ */
+export async function importSpeechPackage(
+  pkg: OptionalPackage,
+  options: RuntimeInstallOptions = {},
+): Promise<unknown> {
+  const probe = options.probeImport ?? ((): Promise<unknown> => import(pkg.name));
+  try {
+    return await probe();
+  } catch (e) {
+    if (!isModuleNotFound(e)) {
+      throw new InferenceError(
+        `${pkg.name} is installed but failed to load (${e instanceof Error ? e.message : String(e)}).`,
+      );
+    }
+  }
+  return importOptionalPackage(pkg, options);
+}
 
 let runtimeSingleton: SpeechRuntime | undefined;
 
@@ -172,7 +202,7 @@ function realRuntime(): SpeechRuntime {
 async function loadKokoro(quality: SpeechQuality) {
   const model = quality === "int8" ? SPEECH_FILES.kokoroInt8Model : SPEECH_FILES.kokoroModel;
   const [modelPath, voices, tokens] = await ensureSpeechFiles([model, SPEECH_FILES.kokoroVoices, SPEECH_FILES.kokoroTokens]);
-  const mod = (await importOptionalPackage(SHERPA)) as { default?: Record<string, unknown> } & Record<string, unknown>;
+  const mod = (await importSpeechPackage(SHERPA)) as { default?: Record<string, unknown> } & Record<string, unknown>;
   const sherpa = (mod.default ?? mod) as { OfflineTts: new (config: unknown) => { generate: (o: unknown) => { samples: Float32Array; sampleRate: number } } };
   return new sherpa.OfflineTts({
     model: { kokoro: { model: modelPath, voices, tokens }, numThreads: 4, provider: "cpu" },
@@ -193,7 +223,7 @@ type OrtSession = {
 /** ByT5 G2P: bytes in, IPA bytes out, greedy. Token = byte + 3; 0 pads and starts, 1 ends. */
 async function loadG2p(): Promise<(word: string) => Promise<string>> {
   const [modelPath] = await ensureSpeechFiles([SPEECH_FILES.g2p]);
-  const ort = (await importOptionalPackage(ORT_WEB)) as OrtModule;
+  const ort = (await importSpeechPackage(ORT_WEB)) as OrtModule;
   if (ort.env?.wasm) ort.env.wasm.numThreads = 1;
   const session = await ort.InferenceSession.create(modelPath!);
   const ids = (s: string): bigint[] => [...Buffer.from(s, "utf8")].map((b) => BigInt(b + 3));

@@ -829,6 +829,19 @@ something else.
 
 **Fix:** use a name from the list, such as `af_heart` or `am_michael`.
 
+### `speed must be a positive number (1 is normal); got <VALUE>.`
+
+`speed` was zero, negative, or not a finite number.
+
+**Fix:** pass a number around 0.5 to 2, or leave `speed` out.
+
+### `<PACKAGE> is installed but failed to load (<ERR>).`
+
+Your own copy of `sherpa-onnx-node` or `onnxruntime-web` resolved and then threw. Speech uses your
+copy before its own, so installing another one into the library's directory would not help.
+
+**Fix:** whatever the inner error says: usually a Node version or platform with no prebuilt binary.
+
 ### `Can't synthesize empty text.` and `Nothing in "<TEXT>" can be spoken.`
 
 The text was empty, or held only symbols the voice can't say.

@@ -119,6 +119,21 @@ describe("downloading speech files", () => {
     expect(fetchFn.calls).toHaveLength(1);
   });
 
+  it("waits for another process that holds the file's lock, and doesn't fetch what it wrote", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const directory = dir();
+    mkdirSync(join(directory, "test"), { recursive: true });
+    const lock = join(directory, "test", "model.onnx.lock");
+    writeFileSync(lock, String(process.pid));
+    const fetchFn = fakeFetch();
+    const pending = ensureSpeechFiles([FILE], { directory, fetchFn, env: {} });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(fetchFn.calls).toEqual([]);
+    writeFileSync(join(directory, "test", "model.onnx"), BODY);
+    await pending;
+    expect(fetchFn.calls).toEqual([]);
+  });
+
   it("warns once before downloading, with the size", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     await ensureSpeechFiles([FILE], { directory: dir(), fetchFn: fakeFetch(), env: {} });

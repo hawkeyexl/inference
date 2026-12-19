@@ -207,3 +207,40 @@ describe("validating pronunciation tables", () => {
     expect(() => validatePronunciations(table as never)).toThrow(message);
   });
 });
+
+describe("periods inside a word", () => {
+  it("doesn't end the sentence at a decimal point", async () => {
+    expect((await say("Run 2.5 then go.")).text).not.toContain("|");
+  });
+
+  it("doesn't end the sentence at a dot in a name", async () => {
+    expect((await say("Open example.com then go.")).text).not.toContain("|");
+  });
+
+  it("matches a pronunciation key that has a dot in it", async () => {
+    const doc = (await say("doc")).text;
+    const r = await say("Run Node.js.", { "Node.js": "doc" });
+    expect(r.text).toBe(`ɹˈʌn ${doc}.`);
+    expect(r.guessed).toEqual([]);
+  });
+});
+
+describe("punctuation with no words", () => {
+  it("keeps an ellipsis on the sentence it ends", async () => {
+    expect((await say("Open the page...")).text).not.toContain("|");
+  });
+
+  it("keeps a closing quote on the sentence it ends", async () => {
+    expect((await say('Type "hello."')).text).not.toContain("|");
+  });
+
+  it("produces no sentence from punctuation alone", async () => {
+    expect((await say("...")).text).toBe("");
+  });
+});
+
+describe("letters outside ASCII", () => {
+  it("reads an accented word whole, and reports it as guessed", async () => {
+    expect((await say("Open café")).guessed).toEqual(["café"]);
+  });
+});
