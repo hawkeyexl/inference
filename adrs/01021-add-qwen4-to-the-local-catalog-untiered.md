@@ -69,7 +69,7 @@ the first part alone counted as a downloaded model. For single-file entries noth
 ### What is not claimed
 
 - That node-llama-cpp 3.22.4 loads this checkpoint. Its llama.cpp has the architecture, but it
-  predates both the release and later changes to the loader. The peer range stays `^3.19.0` for the
+  predates both the release and later changes to the loader. The peer range is `^3.22.4` for the
   catalog as a whole; a load that fails names the architecture in llama.cpp's own error.
 - That decisions work well on it. ADR 01016 turns thinking off for templates node-llama-cpp maps to
   `QwenChatWrapper` or `Gemma4ChatWrapper`. Qwen4's template controls thinking with

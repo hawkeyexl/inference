@@ -191,7 +191,8 @@ So the `llama-cpp` provider now runs Nemotron itself:
   most-downloaded community conversion, `dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF` at Q4_K_M
   (5,198,393,216 bytes, OpenMDW-1.1). The tier invariant narrows accordingly: every entry records a
   license, and what `auto` can pick is Apache-2.0.
-- node-llama-cpp's development pin rises from 3.19.1 to 3.22.4, the release measured. 3.19.1 was
+- node-llama-cpp rises to 3.22.4, the release measured: the development pin from 3.19.1, and the
+  peer range and the automatic install from `^3.19.0` to `^3.22.4`. 3.19.1 was
   not tried with Nemotron.
 
 The `decision` provider stays, for a model already served by Ollama, vLLM, SGLang or llama-server.

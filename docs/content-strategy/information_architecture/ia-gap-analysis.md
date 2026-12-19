@@ -143,7 +143,7 @@ Recovered into the docset rather than left behind. Pages link the ADR for full r
 | `JudgeRun.verdict` vs `InferenceRun.result`, mapped at the boundary | 01001 | `reference/judge.mdx` |
 | The override-shape hole is runtime, not compile time | 01001 | `judge/verdict-schema.mdx` |
 | `pricingFor` takes the **longest** matching prefix | 01002 | `reference/cost.mdx` |
-| The `^3.19.0` floor is load-bearing (Gemma 4 support) | 01003 | `local/index.mdx` |
+| The `^3.22.4` floor is load-bearing (catalog verified there, Nemotron included) | 01003, 01020 | `local/index.mdx` |
 | The 3.5× memory headroom multiplier | 01003 | `local/choosing-a-model.mdx` |
 | Why the models directory is owned, not shared | 01003 | `local/managing-model-files.mdx` |
 | Why the catalog pins exact blob paths | 01003 | `local/choosing-a-model.mdx` |

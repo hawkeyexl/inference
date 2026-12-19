@@ -18,7 +18,7 @@ steps:
   - stage: Install the optional peer dependency
     doc: /local/
     exists: true
-    note: node-llama-cpp is an optional peer dependency and is not installed unless asked. The ^3.19.0 floor is load-bearing — Gemma 4 support landed there.
+    note: node-llama-cpp is an optional peer dependency and is not installed unless asked. The ^3.22.4 floor is load-bearing — it is the release the catalog, Nemotron 3.5 Decision included, was verified on.
   - stage: Construct with the async factory
     doc: /local/
     exists: true
