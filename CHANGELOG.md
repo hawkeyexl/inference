@@ -1,3 +1,10 @@
+# [0.6.0](https://github.com/hawkeyexl/inference/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### Features
+
+* run Nemotron 3.5 Decision in-process and over a decision server ([#15](https://github.com/hawkeyexl/inference/issues/15)) ([96ac948](https://github.com/hawkeyexl/inference/commit/96ac9486efcce330bf270280fd06cd73f01b2813)), closes [#33620](https://github.com/hawkeyexl/inference/issues/33620) [#33626](https://github.com/hawkeyexl/inference/issues/33626) [#33626](https://github.com/hawkeyexl/inference/issues/33626)
+
 # [0.5.0](https://github.com/hawkeyexl/inference/compare/v0.4.0...v0.5.0) (2026-10-07)
 
 
