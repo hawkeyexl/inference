@@ -1,3 +1,10 @@
+# [0.7.0](https://github.com/hawkeyexl/inference/compare/v0.6.0...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **speech:** synthesize English speech locally with Kokoro ([#18](https://github.com/hawkeyexl/inference/issues/18)) ([6563d86](https://github.com/hawkeyexl/inference/commit/6563d8658fc0d892834fca5d3baf120c156adf6c))
+
 # [0.6.0](https://github.com/hawkeyexl/inference/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 
