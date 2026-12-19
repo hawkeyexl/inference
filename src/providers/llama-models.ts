@@ -153,22 +153,6 @@ export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
       notes:
         "MoE: 25.2B total, 3.8B active — infers near E4B speed if it fits in memory.",
     },
-    // --- Untiered by size, not by measurement: selectable by name only.
-    "qwen4-35b-a3b": {
-      // Split in two on the Hub. The second part is the n-gram embedding
-      // ("engram") table, which unsloth ships as part of the same GGUF. The
-      // pin names the first part; node-llama-cpp fetches every part from it.
-      uri: "hf:unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-      // Both parts: 24_719_106_144 + 11_520_258_240.
-      sizeBytes: 36_239_364_384,
-      license: "Apache-2.0",
-      notes:
-        "Qwen4, the only open-weight size released (2026-12-04). MoE: 35B total, " +
-        "about 3B active, plus a 20B n-gram embedding table. Hybrid attention " +
-        "(Gated DeltaNet and Qwen Sparse Attention). Needs a node-llama-cpp whose " +
-        "llama.cpp has Qwen4's tokenizer (#33626, 2026-12-03); 3.22.4 does not. Not measured on this " +
-        "library's task, so it is not a tier. Wants a large GPU or 128 GB of RAM.",
-    },
     "nemotron-3.5-decision-8b": {
       // No official GGUF exists; this is the most-downloaded community
       // conversion, made with llama.cpp's converter (441c230), at Q4_K_M.
@@ -301,40 +285,9 @@ export function matchesModelBlob(entry: string, blobName: string): boolean {
   const base = entry.replace(/\.ipull$/, "");
   if (base.endsWith(blobName)) return true;
   // Split models land as `<stem>-00001-of-00003.gguf`; every part belongs to
-  // the same model, so matching the stem covers the whole set. A catalog entry
-  // pinned to its first part names the stem through that part.
-  const split = splitPartsOf(blobName);
-  const pattern = split
-    ? `${escapeRegExp(split.stem)}-\\d{5}-of-${split.parts}\\.gguf$`
-    : `${escapeRegExp(blobName.replace(/\.gguf$/, ""))}-\\d{5}-of-\\d{5}\\.gguf$`;
-  return new RegExp(pattern).test(base);
-}
-
-/**
- * Do these directory entries hold every loadable file of a model?
- *
- * For a blob pinned to one part of a split file, every part must be there and
- * none may be a partial: node-llama-cpp downloads the parts one after another,
- * so the first part alone is a download that has not finished, not a model.
- * For any other blob, one matching file is enough, as it always was.
- */
-export function hasModelFiles(entries: readonly string[], blobName: string): boolean {
-  const loadable = entries.filter(
-    (entry) => !entry.endsWith(".ipull") && matchesModelBlob(entry, blobName),
-  );
-  const split = splitPartsOf(blobName);
-  if (!split) return loadable.length > 0;
-  const count = Number(split.parts);
-  for (let part = 1; part <= count; part++) {
-    const suffix = `${split.stem}-${String(part).padStart(5, "0")}-of-${split.parts}.gguf`;
-    if (!loadable.some((entry) => entry.endsWith(suffix))) return false;
-  }
-  return true;
-}
-
-function splitPartsOf(blobName: string): { stem: string; parts: string } | undefined {
-  const match = /^(.*)-\d{5}-of-(\d{5})\.gguf$/.exec(blobName);
-  return match ? { stem: match[1]!, parts: match[2]! } : undefined;
+  // the same model, so matching the stem covers the whole set.
+  const stem = blobName.replace(/\.gguf$/, "");
+  return new RegExp(`${escapeRegExp(stem)}-\\d{5}-of-\\d{5}\\.gguf$`).test(base);
 }
 
 function escapeRegExp(text: string): string {
@@ -349,7 +302,10 @@ function escapeRegExp(text: string): string {
  * download anyway.
  */
 export function isModelDownloaded(model: string, directory: string): boolean {
-  return hasModelFiles(listModelDirectory(directory), blobNameFor(model));
+  const blobName = blobNameFor(model);
+  return listModelDirectory(directory).some(
+    (entry) => !entry.endsWith(".ipull") && matchesModelBlob(entry, blobName),
+  );
 }
 
 /** Top level only — a nested directory is not ours to walk. */

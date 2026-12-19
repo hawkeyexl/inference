@@ -91,17 +91,6 @@ describe("modelState", () => {
     expect(await modelState(ALIAS, { modelsDirectory: dir })).toBe("ready");
   });
 
-  it("is not ready while a split model has only some of its parts", async () => {
-    const qwen4 = LLAMA_MODELS["qwen4-35b-a3b"]!.uri.split("/").pop()!;
-    writeFileSync(join(dir, `hf_unsloth_${qwen4}`), Buffer.alloc(FILE_BYTES));
-    expect(await modelState("qwen4-35b-a3b", { modelsDirectory: dir })).toBe("missing");
-    writeFileSync(
-      join(dir, `hf_unsloth_${qwen4.replace("-00001-of-", "-00002-of-")}`),
-      Buffer.alloc(FILE_BYTES),
-    );
-    expect(await modelState("qwen4-35b-a3b", { modelsDirectory: dir })).toBe("ready");
-  });
-
   it("is downloading while a live process holds the download lock", async () => {
     writeFileSync(join(dir, LOCK), String(process.pid));
     expect(await modelState(ALIAS, { modelsDirectory: dir })).toBe("downloading");

@@ -78,19 +78,6 @@ describe("LLAMA_MODELS catalog", () => {
     }
   });
 
-  it("carries Qwen4 35B-A3B by name, pinned to the first part of its split file", () => {
-    const entry = LLAMA_MODELS["qwen4-35b-a3b"];
-    expect(entry).toBeDefined();
-    expect(entry?.uri).toBe(
-      "hf:unsloth/Qwen4-35B-A3B-GGUF/UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf",
-    );
-    // Both parts, as the Hugging Face API reports them: 24719106144 + 11520258240.
-    expect(entry?.sizeBytes).toBe(36_239_364_384);
-    // Untiered: a 36 GB model is not a tier until it has been measured on
-    // this library's task (ADR 01009), and `auto` must never pick it.
-    expect(entry?.tier).toBeUndefined();
-  });
-
   it("carries Nemotron 3.5 Decision by name, untiered, as a decision-only model", () => {
     const entry = LLAMA_MODELS["nemotron-3.5-decision-8b"];
     expect(entry?.uri).toBe(

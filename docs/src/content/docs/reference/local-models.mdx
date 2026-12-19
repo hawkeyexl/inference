@@ -34,7 +34,6 @@ interface LlamaModelEntry {
 | `gemma-4-e4b` | 4.22 GB | — | Apache-2.0 |
 | `gemma-4-12b` | 6.72 GB | — | Apache-2.0 |
 | `gemma-4-26b-a4b` | 14.25 GB | — | Apache-2.0 |
-| `qwen4-35b-a3b` | 36.24 GB | — | Apache-2.0 |
 | `nemotron-3.5-decision-8b` | 5.20 GB | — | OpenMDW-1.1 |
 | `gemma-4-e2b-q2` | 2.19 GB | — | Apache-2.0 |
 
@@ -48,16 +47,6 @@ working; nothing selects them automatically.
 `gemma-4-e2b-q2` is kept only so existing pins resolve. **Do not choose it.** It does not
 reliably terminate: on a 12-page benchmark it left 6 pages unfinished at 120 seconds, with one
 still running at 400 seconds.
-
-`qwen4-35b-a3b` is Qwen4 35B-A3B, the only Qwen4 with open weights so far, released on
-2026-12-04. It is a mixture of experts with about 3B active parameters and a 20B n-gram embedding
-table, which unsloth ships as the second of two parts. The entry pins the first part, and the
-runtime fetches both. It is untiered: `auto` never picks a 36 GB download, and it has not been
-measured on this library's task. No node-llama-cpp release loads it yet: 3.22.4 bundles a
-llama.cpp from before Qwen4's tokenizer (llama.cpp #33626, 2026-12-03) and fails with
-`unknown pre-tokenizer type: 'qwen4'`. Until a release bundles a newer llama.cpp, serve it with
-llama-server and use the `openai` provider; see
-[ADR 01021](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01021-add-qwen4-to-the-local-catalog-untiered.md).
 
 `nemotron-3.5-decision-8b` is NVIDIA Nemotron 3.5 Decision, a decision model: `decide()` runs it
 in-process, with no server, and `completeJSON` on it throws, because it cannot write text. It reads
