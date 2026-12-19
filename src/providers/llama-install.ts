@@ -29,14 +29,38 @@ import { InferenceError } from "../types.js";
 import { realExec } from "../exec.js";
 import type { ExecFn } from "./types.js";
 
-/** Pinned to the peer range: 3.22.4 is the release the whole catalog, Nemotron included, was verified on. */
-const PACKAGE_SPEC = "node-llama-cpp@^3.22.4";
-
 /**
- * The shim doubles as the readiness marker — it is written only after npm
- * exits 0, so its presence means "this prefix is complete".
+ * An optional package this library installs on first use (ADR 01021). All of
+ * them share one prefix and one lock, since two npm processes must never write
+ * one `node_modules`; each has its own shim, so each is ready on its own.
  */
-const SHIM = "loader.mjs";
+export interface OptionalPackage {
+  /** The bare specifier, as imported. */
+  name: string;
+  /** What npm installs, pinned to a range. */
+  spec: string;
+  /**
+   * The shim's file name. It doubles as the readiness marker — it is written
+   * only after npm exits 0, so its presence means "this package is installed".
+   */
+  shim: string;
+  /** What needs it, for messages: "The llama-cpp provider", "Speech synthesis". */
+  need: string;
+  /** CommonJS packages expose their API as the default export; re-export it too. */
+  defaultExport?: boolean;
+  /** Ends the "install it yourself" advice. */
+  alternative?: string;
+}
+
+/** Pinned to the peer range: 3.22.4 is the release the whole catalog, Nemotron included, was verified on. */
+export const NODE_LLAMA_CPP: OptionalPackage = {
+  name: "node-llama-cpp",
+  spec: "node-llama-cpp@^3.22.4",
+  shim: "loader.mjs",
+  need: "The llama-cpp provider",
+  alternative: "name a provider that does not need it",
+};
+
 const LOCK = ".install.lock";
 
 /**
@@ -95,7 +119,7 @@ export function defaultLlamaRuntimeDirectory(
 export function nodeLlamaCppShimUrl(
   directory: string = defaultLlamaRuntimeDirectory(),
 ): string {
-  return pathToFileURL(join(directory, SHIM)).href;
+  return pathToFileURL(join(directory, NODE_LLAMA_CPP.shim)).href;
 }
 
 /**
@@ -135,14 +159,22 @@ export type RuntimeStatus =
  * usable — into one that changes what is usable. Probing must not have the side
  * effect it is probing for.
  */
-export async function nodeLlamaCppStatus(
+export function nodeLlamaCppStatus(
+  options: RuntimeInstallOptions = {},
+): Promise<RuntimeStatus> {
+  return optionalPackageStatus(NODE_LLAMA_CPP, options);
+}
+
+/** `nodeLlamaCppStatus` for any optional package. */
+export async function optionalPackageStatus(
+  pkg: OptionalPackage,
   options: RuntimeInstallOptions = {},
 ): Promise<RuntimeStatus> {
   const env = options.env ?? process.env;
   const directory = options.directory ?? defaultLlamaRuntimeDirectory(env);
 
   const probeImport =
-    options.probeImport ?? ((): Promise<unknown> => import("node-llama-cpp"));
+    options.probeImport ?? ((): Promise<unknown> => import(pkg.name));
   try {
     await probeImport();
     return { state: "present" };
@@ -154,17 +186,17 @@ export async function nodeLlamaCppStatus(
     if (!isModuleNotFound(e)) {
       return {
         state: "refused",
-        reason: `node-llama-cpp is installed but failed to load (${describe(e)})`,
+        reason: `${pkg.name} is installed but failed to load (${describe(e)})`,
       };
     }
     // Genuinely absent — fall through to our own prefix.
   }
-  if (existsSync(join(directory, SHIM))) return { state: "present" };
+  if (existsSync(join(directory, pkg.shim))) return { state: "present" };
 
   if ((env["INFERENCE_NO_AUTO_INSTALL"] ?? "") !== "") {
     return {
       state: "refused",
-      reason: `node-llama-cpp is not installed and INFERENCE_NO_AUTO_INSTALL is set`,
+      reason: `${pkg.name} is not installed and INFERENCE_NO_AUTO_INSTALL is set`,
     };
   }
   return { state: "installable", directory };
@@ -177,12 +209,12 @@ export async function nodeLlamaCppStatus(
  */
 const installs = new Map<string, Promise<unknown>>();
 
-let warnedInstall = false;
+const warnedInstall = new Set<string>();
 
-/** Test seam: forget in-flight installs and re-arm the one-time warning. */
+/** Test seam: forget in-flight installs and re-arm the one-time warnings. */
 export function resetRuntimeInstall(): void {
   installs.clear();
-  warnedInstall = false;
+  warnedInstall.clear();
 }
 
 /**
@@ -195,58 +227,72 @@ export function resetRuntimeInstall(): void {
 export function importNodeLlamaCpp(
   options: RuntimeInstallOptions = {},
 ): Promise<unknown> {
+  return importOptionalPackage(NODE_LLAMA_CPP, options);
+}
+
+/** `importNodeLlamaCpp` for any optional package. */
+export function importOptionalPackage(
+  pkg: OptionalPackage,
+  options: RuntimeInstallOptions = {},
+): Promise<unknown> {
   const env = options.env ?? process.env;
   const directory = options.directory ?? defaultLlamaRuntimeDirectory(env);
+  const key = `${directory}\0${pkg.name}`;
 
-  const existing = installs.get(directory);
+  const existing = installs.get(key);
   if (existing) return existing;
 
-  const pending = fromPrefix(directory, env, options);
+  const pending = fromPrefix(pkg, directory, env, options);
   // Drop a failed attempt so the next call retries: a download killed by a
   // flaky network must not poison the runtime for the rest of the process —
   // the same rule `load()` applies to weights.
   const guarded = pending.catch((e: unknown) => {
-    if (installs.get(directory) === guarded) installs.delete(directory);
+    if (installs.get(key) === guarded) installs.delete(key);
     throw e;
   });
-  installs.set(directory, guarded);
+  installs.set(key, guarded);
   return guarded;
 }
 
 async function fromPrefix(
+  pkg: OptionalPackage,
   directory: string,
   env: Record<string, string | undefined>,
   options: RuntimeInstallOptions,
 ): Promise<unknown> {
   const importShim =
     options.importShim ?? ((url: string): Promise<unknown> => import(url));
-  const shim = join(directory, SHIM);
+  const shim = join(directory, pkg.shim);
 
   if (existsSync(shim)) return importShim(pathToFileURL(shim).href);
 
   if ((env["INFERENCE_NO_AUTO_INSTALL"] ?? "") !== "") {
     throw new InferenceError(
-      `The llama-cpp provider needs node-llama-cpp, and INFERENCE_NO_AUTO_INSTALL ` +
-        `is set. Install it yourself (npm i ${PACKAGE_SPEC}), unset ` +
-        `INFERENCE_NO_AUTO_INSTALL to allow installing into ${directory}, or name ` +
-        `a different provider.`,
+      `${pkg.need} needs ${pkg.name}, and INFERENCE_NO_AUTO_INSTALL ` +
+        `is set. Install it yourself (npm i ${pkg.spec}), unset ` +
+        `INFERENCE_NO_AUTO_INSTALL to allow installing into ${directory}, or ` +
+        `${pkg === NODE_LLAMA_CPP ? "name a different provider" : alt(pkg)}.`,
     );
   }
 
   mkdirSync(directory, { recursive: true });
-  await withLock(directory, async () => {
+  await withLock(pkg, directory, async () => {
     // Another process may have finished while we waited for the lock.
     if (existsSync(shim)) return;
-    warnInstalling(directory);
-    await runInstall(directory, env, options);
-    // Only now is the prefix complete, so only now does it get its marker.
-    writeFileSync(shim, `export * from "node-llama-cpp";\n`, "utf8");
+    warnInstalling(pkg, directory);
+    await runInstall(pkg, directory, env, options);
+    // Only now is the package complete, so only now does it get its marker.
+    const source =
+      `export * from "${pkg.name}";\n` +
+      (pkg.defaultExport ? `export { default } from "${pkg.name}";\n` : "");
+    writeFileSync(shim, source, "utf8");
   });
 
   return importShim(pathToFileURL(shim).href);
 }
 
 async function runInstall(
+  pkg: OptionalPackage,
   directory: string,
   env: Record<string, string | undefined>,
   options: RuntimeInstallOptions,
@@ -280,7 +326,7 @@ async function runInstall(
       "install",
       "--prefix",
       directory,
-      PACKAGE_SPEC,
+      pkg.spec,
       "--no-audit",
       "--no-fund",
     ],
@@ -289,27 +335,29 @@ async function runInstall(
 
   if (result.spawnError != null) {
     throw new InferenceError(
-      `Could not run npm to install node-llama-cpp (${result.spawnError}). ` +
-        `Install it yourself with: npm i ${PACKAGE_SPEC}, or name a provider ` +
-        `that does not need it.`,
+      `Could not run npm to install ${pkg.name} (${result.spawnError}). ` +
+        `Install it yourself with: npm i ${pkg.spec}, or ${alt(pkg)}.`,
     );
   }
   if (result.timedOut) {
     throw new InferenceError(
-      `Installing node-llama-cpp into ${directory} timed out. A source build ` +
+      `Installing ${pkg.name} into ${directory} timed out. A source build ` +
         `can take a while — retry, raise the timeout, or install it yourself ` +
-        `with: npm i ${PACKAGE_SPEC}.`,
+        `with: npm i ${pkg.spec}.`,
     );
   }
   if (result.code !== 0) {
     throw new InferenceError(
-      `Installing node-llama-cpp into ${directory} failed (exit ${String(
+      `Installing ${pkg.name} into ${directory} failed (exit ${String(
         result.code,
       )}).\n${tail(result.stderr || result.stdout)}\n` +
-        `Install it yourself with: npm i ${PACKAGE_SPEC}, or name a provider ` +
-        `that does not need it.`,
+        `Install it yourself with: npm i ${pkg.spec}, or ${alt(pkg)}.`,
     );
   }
+}
+
+function alt(pkg: OptionalPackage): string {
+  return pkg.alternative ?? "turn off what needs it";
 }
 
 /** Enough npm output to diagnose the failure, not enough to bury the advice. */
@@ -321,15 +369,22 @@ function tail(output: string, lines = 12): string {
  * Pulling a native module is not free, and the weights that follow are far less
  * free. Say so before it starts, not after a build has already stalled on it.
  */
-function warnInstalling(directory: string): void {
-  if (warnedInstall) return;
-  warnedInstall = true;
+function warnInstalling(pkg: OptionalPackage, directory: string): void {
+  if (warnedInstall.has(pkg.name)) return;
+  warnedInstall.add(pkg.name);
+  const purpose =
+    pkg === NODE_LLAMA_CPP
+      ? "so the local model can run. This is a one-time native install"
+      : `because ${lcFirst(pkg.need)} needs it. This is a one-time install`;
   console.warn(
-    `inference: node-llama-cpp is not installed — fetching it into ${directory} ` +
-      `so the local model can run. This is a one-time native install; set ` +
-      `INFERENCE_NO_AUTO_INSTALL=1 to refuse it, or name a provider that does ` +
-      `not need it.`,
+    `inference: ${pkg.name} is not installed — fetching it into ${directory} ` +
+      `${purpose}; set INFERENCE_NO_AUTO_INSTALL=1 to refuse it, or ` +
+      `${alt(pkg)}.`,
   );
+}
+
+function lcFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
 }
 
 /** What `withDirLock` needs to know about the work it guards. */
@@ -427,12 +482,16 @@ function isStaleLock(lock: string, staleMs: number): boolean {
   }
 }
 
-/** The runtime prefix's install, serialised across processes. */
-function withLock(directory: string, fn: () => Promise<void>): Promise<void> {
+/** The runtime prefix's installs, serialised across processes and packages. */
+function withLock(
+  pkg: OptionalPackage,
+  directory: string,
+  fn: () => Promise<void>,
+): Promise<void> {
   return withDirLock(directory, fn, {
     name: LOCK,
-    isDone: () => existsSync(join(directory, SHIM)),
-    what: "install node-llama-cpp",
+    isDone: () => existsSync(join(directory, pkg.shim)),
+    what: `install ${pkg.name}`,
     waitMs: LOCK_WAIT_MS,
     staleMs: LOCK_STALE_MS,
   });

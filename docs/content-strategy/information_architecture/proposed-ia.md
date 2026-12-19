@@ -103,6 +103,7 @@ carry an executed code sample.
 | `local/index.mdx` | O1 | ★ | Optional peer dependency, `makeProviderAsync` and why the sync form throws, the same contract unchanged, and the inert budget gate. |
 | `local/choosing-a-model.mdx` | O2 | ★ | Memory→tier table with the 3.5× headroom rule, the catalog, pinned blob paths, the four grammar behaviors, `thoughtTokens`. |
 | `local/managing-model-files.mdx` | O3 | ★ | Where weights live and why the directory is owned; `dryRun` before the destructive form; the safety guarantees. |
+| `local/speech.mdx` | O4 | ★ | `synthesize()`, the first-run install and download, `guessed`, pronunciation tables and the built-in list, the `SpeechRuntime` seam. |
 
 ### Keep it working (all personas)
 
@@ -129,6 +130,7 @@ carry an executed code sample.
 | `reference/cache.mdx` | P2, U1 | ★ | `JsonCache` constructor arity, `buildCacheKey`, `sha256`, and the on-disk file format. |
 | `reference/cost.mdx` | P3, M2 | ★ | `PRICE_TABLE` contents, `pricingFor` resolution order, `costOfUsage`, `costOfRuns`, `Pricing`. |
 | `reference/local-models.mdx` | O1, O2, O3 | ★ | The catalog, tiers and selectors, `LlamaCppProviderOptions`, `LlamaRuntime`, `clearLlamaModels`, `disposeLlamaModels`, `ensureModel`, `modelState`, `fits`, and the model host: `leaseModelHost`, `modelHostStatus`, `releaseModelHost`, `ModelHostBusyError`. |
+| `reference/speech.mdx` | O4 | ★ | `synthesize()` and its request and result, `KOKORO_VOICES`, pronunciation rules and the built-in list, the order a word is read in, `SpeechRuntime`, `SPEECH_FILES` with sizes and licenses. |
 | `reference/errors.mdx` | X2 | | Every message the library can throw, verbatim, with trigger and fix. Gated against `src/` by `check-error-coverage.mjs`. |
 | `reference/warnings.mdx` | X2 | | The four `console.warn` paths, their once-per scope, and the reset seams. |
 | `reference/exec.mdx` | M3 | | `realExec`, `ExecFn`, `ExecOptions`, `ExecResult`, and the two distinct default timeouts. |
@@ -157,6 +159,7 @@ Reference pages must never contradict the source. Cross-read the paired files be
 | `reference/cache.mdx` | `src/cache.ts` |
 | `reference/cost.mdx` | `src/cost.ts` |
 | `reference/local-models.mdx` | `src/providers/llama-models.ts`, `src/providers/llama-cpp.ts`, `src/providers/llama-host.ts`, `src/providers/llama-worker.ts`, `src/providers/llama-clean.ts`, `src/providers/llama-lifecycle.ts`, `src/providers/model-host.ts`, `src/providers/llama-hostd.ts` |
+| `reference/speech.mdx` | `src/speech/synthesize.ts`, `src/speech/phonemize.ts`, `src/speech/pronunciations.ts`, `src/speech/models.ts` |
 | `reference/exec.mdx` | `src/exec.ts`, `src/providers/types.ts` |
 | `reference/errors-and-types.mdx` | `src/types.ts`, `src/index.ts` |
 
