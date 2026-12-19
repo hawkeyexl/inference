@@ -1,5 +1,5 @@
 /**
- * `synthesize()`: English text to speech, locally, with Kokoro (ADR 01022).
+ * `synthesize()`: English text to speech, locally, with Kokoro (ADR 01021).
  */
 import { readFileSync } from "node:fs";
 import { InferenceError } from "../types.js";

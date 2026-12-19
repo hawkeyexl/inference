@@ -30,7 +30,7 @@ import { realExec } from "../exec.js";
 import type { ExecFn } from "./types.js";
 
 /**
- * An optional package this library installs on first use (ADR 01022). All of
+ * An optional package this library installs on first use (ADR 01021). All of
  * them share one prefix and one lock, since two npm processes must never write
  * one `node_modules`; each has its own shim, so each is ready on its own.
  */

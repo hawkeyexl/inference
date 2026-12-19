@@ -1,5 +1,5 @@
 /**
- * Pronunciation tables (ADR 01022): how a written word or phrase is spoken.
+ * Pronunciation tables (ADR 01021): how a written word or phrase is spoken.
  *
  * A value is a respelling — a string, or `{ say }` — phonemized like any other
  * text, or exact phonemes in Kokoro's symbols, `{ phonemes }`. Tables merge,

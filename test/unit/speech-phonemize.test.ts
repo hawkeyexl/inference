@@ -1,5 +1,5 @@
 /**
- * The GPL-free phonemizer (ADR 01022): Misaki dictionaries, word forms,
+ * The GPL-free phonemizer (ADR 01021): Misaki dictionaries, word forms,
  * identifiers, acronyms, numbers, pronunciation tables, then a learned
  * fallback.
  *

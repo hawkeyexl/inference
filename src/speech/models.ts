@@ -1,5 +1,5 @@
 /**
- * Speech weights (ADR 01022): each file pinned to an immutable revision and a
+ * Speech weights (ADR 01021): each file pinned to an immutable revision and a
  * SHA-256, downloaded on first use into `<models>/speech/`.
  *
  * A download lands in `<file>.part` and is renamed only after its hash

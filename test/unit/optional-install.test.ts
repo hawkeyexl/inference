@@ -1,5 +1,5 @@
 /**
- * The installer generalized past node-llama-cpp (ADR 01022): speech needs
+ * The installer generalized past node-llama-cpp (ADR 01021): speech needs
  * `sherpa-onnx-node` and `onnxruntime-web` installed the same way, into the
  * same library-owned prefix.
  *

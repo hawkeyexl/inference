@@ -199,7 +199,7 @@ export {
 } from "./judge/ensemble.js";
 export type { EnsembleOptions } from "./judge/ensemble.js";
 
-// Speech — local text-to-speech with Kokoro, phonemized without GPL code (ADR 01022)
+// Speech — local text-to-speech with Kokoro, phonemized without GPL code (ADR 01021)
 export {
   DEFAULT_VOICE,
   KOKORO_VOICES,

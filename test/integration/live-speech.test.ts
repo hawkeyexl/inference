@@ -1,5 +1,5 @@
 /**
- * Real speech, end to end (ADR 01022): downloads Kokoro, Misaki and the ByT5
+ * Real speech, end to end (ADR 01021): downloads Kokoro, Misaki and the ByT5
  * fallback, installs sherpa-onnx-node and onnxruntime-web, and speaks.
  *
  * Gated on INFERENCE_LIVE_SPEECH: about 520 MB of weights. Run by hand before

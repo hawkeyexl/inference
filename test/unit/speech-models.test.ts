@@ -1,5 +1,5 @@
 /**
- * Downloading speech weights (ADR 01022): pinned, checked, and never mistaken
+ * Downloading speech weights (ADR 01021): pinned, checked, and never mistaken
  * for present while partial.
  *
  * The fetch is the one double — it stands in for a Hugging Face or GitHub

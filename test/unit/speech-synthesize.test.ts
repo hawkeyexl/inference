@@ -1,5 +1,5 @@
 /**
- * `synthesize()` (ADR 01022), with the model swapped out.
+ * `synthesize()` (ADR 01021), with the model swapped out.
  *
  * The runtime double stands in for Kokoro and ByT5 inference over downloaded
  * weights — the allowance the suite makes for a fake LlamaRuntime. The

@@ -1,5 +1,5 @@
 /**
- * English text to Kokoro phonemes, with no GPL code (ADR 01022).
+ * English text to Kokoro phonemes, with no GPL code (ADR 01021).
  *
  * In order: the caller's pronunciation table, Misaki's dictionaries (Kokoro's
  * own, Apache-2.0), word forms of dictionary words, identifiers, acronyms and
