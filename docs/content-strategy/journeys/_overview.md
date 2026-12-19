@@ -26,6 +26,7 @@ This file is the index and the coverage matrix. Each journey has its own file. F
 | O1 | [`cuj-run-locally`](cuj-run-locally.md) | Run entirely locally, zero cost, no API key | Local |
 | O2 | [`cuj-choose-a-local-model`](cuj-choose-a-local-model.md) | Choose a model, or let `auto` choose | Local |
 | O3 | [`cuj-manage-model-files`](cuj-manage-model-files.md) | Manage model files on disk | Local |
+| O4 | [`cuj-speak-text-locally`](cuj-speak-text-locally.md) | Speak text locally | Local |
 | X1 | [`cuj-test-without-network`](cuj-test-without-network.md) | Test my integration without a network | Keep it working |
 | U1 | [`cuj-upgrade-safely`](cuj-upgrade-safely.md) | Upgrade without invalidating my caches | Keep it working |
 | X3 | [`cuj-know-the-boundary`](cuj-know-the-boundary.md) | Know what stays in your repo | Keep it working |
@@ -55,6 +56,7 @@ judge-layer page assumes it has been completed.
 | **O1** Run locally | | | | ● |
 | **O2** Choose a local model | | | | ● |
 | **O3** Manage model files | | | | ● |
+| **O4** Speak text locally | | | | ● |
 | **X1** Test without a network | ● | ● | ● | ● |
 | **X2** Diagnose a failed run | ● | ● | ● | ● |
 | **X3** Know what stays in your repo | ● | ● | ● | ● |

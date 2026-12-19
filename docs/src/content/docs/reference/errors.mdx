@@ -119,7 +119,8 @@ provider that does not need it.
 ### `Installing node-llama-cpp into <DIR> failed (exit <N>)`
 
 npm ran and returned non-zero. The message carries the last lines of npm's output, then repeats the
-manual command. Nothing is left behind: the prefix is marked ready only after a clean exit, so the
+manual command: `Install it yourself with: npm i <PACKAGE>`. The same message names
+`sherpa-onnx-node` or `onnxruntime-web` when speech installs them. Nothing is left behind: the prefix is marked ready only after a clean exit, so the
 next call retries rather than importing a half-installed directory.
 
 **Fix:** whatever npm's output says — usually network, registry auth, or a missing build toolchain
@@ -135,6 +136,7 @@ provider.
 
 ### `Installing node-llama-cpp into <DIR> timed out`
 
+The message goes on: a source build can take a while — retry, raise the timeout, or install it yourself.
 The install exceeded 15 minutes. On a platform without a prebuilt binary this is a source build, and
 a slow machine can genuinely exceed it.
 
@@ -782,3 +784,93 @@ Every message above is provoked for real by
 [`examples/diagnose-errors.mjs`](https://github.com/hawkeyexl/inference/blob/main/examples/diagnose-errors.mjs),
 which runs in CI. `scripts/check-error-coverage.mjs` fails the build if a `throw` in `src/` has no
 entry on this page — so this reference cannot quietly fall behind the code.
+
+## Speech — thrown as `InferenceError` by `synthesize()`
+
+See [speaking text locally](/inference/local/speech/).
+
+### `Speech synthesis needs sherpa-onnx-node, and INFERENCE_NO_AUTO_INSTALL is set`
+
+Speech needs a package that isn't installed, and you've refused the automatic install. The same
+message names `onnxruntime-web` when a word needs the fallback.
+
+**Fix:** install it yourself, unset `INFERENCE_NO_AUTO_INSTALL`, or turn speech off.
+
+### `Speech needs <FILES> in <DIR>, and INFERENCE_NO_AUTO_INSTALL is set`
+
+The message ends: INFERENCE_NO_AUTO_INSTALL is set. Unset it to allow the download, or turn speech off.
+A model file is missing and downloads are refused.
+
+**Fix:** unset `INFERENCE_NO_AUTO_INSTALL` once to download, or copy the files from another machine.
+
+### `Couldn't download <URL>: <REASON>`, `Downloading <URL> failed: HTTP <N>.`, and `Downloading <URL> was interrupted: <REASON>`
+
+The network failed, or the host refused. Nothing partial is kept: a download lands in a `.part` file,
+which is removed on failure.
+
+**Fix:** retry. Behind a proxy, check that Node's `fetch` can reach Hugging Face and GitHub.
+
+### `<URL> didn't match its pinned SHA-256 (expected <HASH>, got <HASH>). Nothing was kept.`
+
+The download completed, but its bytes aren't the pinned file's: a proxy rewrote it, or the host served
+something else.
+
+**Fix:** retry. If it persists, download the file through another network.
+
+### `Speech supports English (en-US) only; got "<LANG>". Other languages need their own phonemes first.`
+
+`language` named something other than English.
+
+**Fix:** pass `en-US`, or leave `language` out.
+
+### `Unknown voice "<NAME>". English voices: <LIST>.`
+
+`voice` isn't one of Kokoro's English voices.
+
+**Fix:** use a name from the list, such as `af_heart` or `am_michael`.
+
+### `speed must be a positive number (1 is normal); got <VALUE>.`
+
+`speed` was zero, negative, or not a finite number.
+
+**Fix:** pass a number around 0.5 to 2, or leave `speed` out.
+
+### `<PACKAGE> is installed but failed to load (<ERR>).`
+
+Your own copy of `sherpa-onnx-node` or `onnxruntime-web` resolved and then threw. Speech uses your
+copy before its own, so installing another one into the library's directory would not help.
+
+**Fix:** whatever the inner error says: usually a Node version or platform with no prebuilt binary.
+
+### `Can't synthesize empty text.` and `Nothing in "<TEXT>" can be spoken.`
+
+The text was empty, or held only symbols the voice can't say.
+
+**Fix:** pass words.
+
+### `The clip for "<TEXT>" is <N> ms, too short for <N> phonemes: words were dropped.`
+
+The model returned far less audio than the text needs. Returning it would publish a clip with
+missing words.
+
+**Fix:** retry; check the phonemes in a pronunciation entry you added for the text.
+
+### `The clip for "<TEXT>" is <N> ms, too long for <N> phonemes: the model ran on.`
+
+The model kept generating past the end of the text.
+
+**Fix:** retry; shorten the text.
+
+### Pronunciation table errors
+
+Thrown before anything is synthesized, naming the entry:
+
+| Message | Cause |
+|---|---|
+| `A pronunciation has an empty key.` | a key is empty or whitespace |
+| `Pronunciation "<KEY>" is empty.` | a string value is empty |
+| `Pronunciation "<KEY>" must be a string, { say }, or { phonemes }.` | the value is another type |
+| `Pronunciation "<KEY>" has both say and phonemes; use one.` | an object sets both |
+| `Pronunciation "<KEY>" needs say or phonemes.` | an object sets neither |
+| `Pronunciation "<KEY>" has an empty say value; it must be a string.` | `say` or `phonemes` is empty or not a string |
+| `Pronunciation "<KEY>" uses phoneme symbols Kokoro doesn't know: <SYMBOLS>.` | `phonemes` has a symbol Kokoro has no token for. The message goes on: Use IPA with Kokoro's diphthongs (A, I, O, W, Y) and ˈ before the stressed syllable, or a respelling. |
