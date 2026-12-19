@@ -17,12 +17,12 @@ const PASS = new Set(["success", "skipped", "neutral"]);
 const IGNORE_STATUSES = [];
 
 // `filter=latest` keeps the newest attempt per workflow run, not per name. A
-// re-triggered workflow (a PR title edit re-runs commitlint) leaves the
-// cancelled first run beside the new one, so keep only the newest run of each.
+// re-triggered workflow (a re-run of a whole workflow) leaves
+// the cancelled first run beside the new one, so keep only the newest run of each.
 // Two workflows can share a job name, so the workflow is part of the key, and
 // one run can report a name twice, so keep all of that run's. A skipped check
-// never replaces another: an unrelated label can start a run that skips
-// every job.
+// never replaces another: a later run whose jobs all skipped mustn't hide an
+// earlier failure.
 function newestRuns(runs) {
   const when = (r) => [r.started_at ?? "", r.id ?? 0];
   const newer = (a, b) => when(a)[0] > when(b)[0] || (when(a)[0] === when(b)[0] && when(a)[1] > when(b)[1]);
