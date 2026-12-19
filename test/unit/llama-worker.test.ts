@@ -800,7 +800,6 @@ ${stay ? "setInterval(() => {}, 1000);" : ""}
   }
 
   const nodeArgs = [
-    "--experimental-transform-types",
     "--disable-warning=ExperimentalWarning",
     `--import=${HOOKS}`,
   ];

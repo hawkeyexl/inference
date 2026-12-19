@@ -4,8 +4,8 @@
  *
  * Only the inference is fake (CLAUDE.md, permitted doubles). The host is a
  * detached process the client spawns, its sockets are real, and its worker is
- * the real `llama-worker.ts`. Run with `--import ts-hooks.mjs` and
- * `--experimental-transform-types`, as `model-host.test.ts` does.
+ * the real `llama-worker.ts`. Run with `--import ts-hooks.mjs`, as
+ * `model-host.test.ts` does.
  */
 import { basename, join } from "node:path";
 

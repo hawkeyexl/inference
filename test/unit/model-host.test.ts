@@ -41,7 +41,6 @@ const FIXTURE = pathToFileURL(resolve("test/support/fake-llama-backend.mjs")).hr
 const EXEC_ARGV = [
   "--import",
   HOOKS,
-  "--experimental-transform-types",
   "--disable-warning=ExperimentalWarning",
 ];
 const TEST_TIMEOUT = 90_000;
@@ -54,6 +53,8 @@ let dir: string;
 let log: string;
 let warn: MockInstance<typeof console.warn>;
 const savedRuntimeDir = process.env["INFERENCE_RUNTIME_DIR"];
+// The fake offers cuda first; a machine that pins its GPU would choose for the test.
+const savedGpu = process.env["NODE_LLAMA_CPP_GPU"];
 
 function configure(config: Record<string, unknown>): void {
   process.env["FAKE_LLAMA"] = JSON.stringify({ log, ...config });
@@ -144,6 +145,7 @@ beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "inference-host-"));
   log = join(dir, "events.log");
   process.env["INFERENCE_RUNTIME_DIR"] = join(dir, "runtime");
+  delete process.env["NODE_LLAMA_CPP_GPU"];
   configure({});
   setModelHostEntry({ path: resolve("test/support/fake-model-host.mjs"), execArgv: EXEC_ARGV });
   // For the calls that fall back to a worker of this process's own.
@@ -166,6 +168,7 @@ afterEach(async () => {
   delete process.env["FAKE_LLAMA"];
   if (savedRuntimeDir === undefined) delete process.env["INFERENCE_RUNTIME_DIR"];
   else process.env["INFERENCE_RUNTIME_DIR"] = savedRuntimeDir;
+  if (savedGpu !== undefined) process.env["NODE_LLAMA_CPP_GPU"] = savedGpu;
 }, TEST_TIMEOUT);
 
 describe("the model host", () => {
