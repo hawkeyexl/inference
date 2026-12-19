@@ -1,0 +1,48 @@
+# Checks every commit on a pull request against the conventional-commit rules
+# in commitlint.config.cjs. The husky hook does the same locally, but a commit
+# made with --no-verify, in the GitHub UI, or by a bot never runs it, and
+# semantic-release decides each release from these messages. Also fails when an
+# ADR the branch adds reuses a number already taken (ADR 01022).
+
+name: Commitlint
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+# A newer push makes this run moot.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    env:
+      HUSKY: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: npm
+
+      # Needs no dependencies. The checkout is the PR merge commit, so ADRs the
+      # base gained since the branch point are in the tree too.
+      - name: Check ADR numbers
+        run: node scripts/check-adr-numbers.mjs "${{ github.event.pull_request.base.sha }}"
+
+      # npm install, not ci, for the reason in ci.yml (platform-skewed lock).
+      # No install scripts: this job runs no git commits and no local models.
+      - run: npm install --ignore-scripts
+
+      - name: Validate PR commits
+        run: npx commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }} --verbose

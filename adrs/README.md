@@ -31,3 +31,4 @@ of [CLAUDE.md](../CLAUDE.md) for when one is required and what it must contain.
 | [01017](01017-keep-local-models-loaded-in-a-model-host.md) | Keep local models loaded across processes in an opt-in model host |
 | [01018](01018-structured-answers-over-a-shared-prefix.md) | Answer many items with schema-valid JSON over one shared prefix, evaluating the prefix once on local models |
 | [01019](01019-cut-the-fixed-cost-of-a-local-call.md) | Cut the fixed cost of a local call: read the top 40 tokens for a decision, reuse one context, and generate compact JSON |
+| [01022](01022-review-by-risk-tier-with-doc-detectives-reviewer.md) | Review pull requests by risk tier, with Doc Detective's reviewer and an all-checks gate |

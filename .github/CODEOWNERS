@@ -1,0 +1,30 @@
+# The High risk tier (ADR 01022). Once the `main` ruleset requires code-owner
+# review, a PR touching a path below needs a maintainer's approval on top of the
+# Claude bot's. Every other path is Low or Medium: the bot's approval is enough,
+# if all-checks passes. Don't add a catch-all `*` line, which would make every PR
+# High. Every path here must also be a deep-review path in
+# scripts/review-context.mjs; test/unit/review-gate.test.ts checks that.
+
+# CI and release: a bad change skips gates or publishes a broken package to the
+# four repos that install it.
+/.github/workflows/                 @hawkeyexl
+/.github/CODEOWNERS                 @hawkeyexl
+/.releaserc.json                    @hawkeyexl
+
+# The merge gate itself: who the bot may approve, and whether CI passed. Both
+# run from the PR's own branch.
+/scripts/review-context.mjs         @hawkeyexl
+/scripts/all-checks.mjs             @hawkeyexl
+
+# Public contract. CLAUDE.md: widening the provider contract needs an ADR, and
+# JudgeRun's shape and the cache file format are file formats in every
+# consumer's on-disk cache.
+/src/index.ts                       @hawkeyexl
+/src/types.ts                       @hawkeyexl
+/src/providers/types.ts             @hawkeyexl
+/src/judge/types.ts                 @hawkeyexl
+/src/judge/verdict-schema.json      @hawkeyexl
+/src/cache.ts                       @hawkeyexl
+
+# Installs software on the consumer's machine.
+/src/providers/llama-install.ts     @hawkeyexl
