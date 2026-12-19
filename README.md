@@ -86,7 +86,7 @@ const provider = await makeProviderAsync({});
 | `mock` | scripted responses | — | synthetic |
 
 Two more providers answer decisions only, a probability for each of a fixed set of options:
-`jev`, TypeSafe's hosted model, and `systemone`, a decision model you run yourself, such as NVIDIA
+`jev`, TypeSafe's hosted model, and `decision`, a decision model you run yourself, such as NVIDIA
 Nemotron 3.5 Decision on Ollama or llama-server. See
 [Decisions](https://hawkeyexl.github.io/inference/reference/providers/#decisions).
 

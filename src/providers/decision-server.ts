@@ -1,5 +1,5 @@
 /**
- * The System One wire format, and the `systemone` provider that speaks it to a
+ * The System One wire format, and the `decision` provider that speaks it to a
  * local or self-hosted decision server (ADR 01020).
  *
  * TypeSafe's System One API (ADR 01015) is no longer one company's API. Every
@@ -25,7 +25,7 @@ import type { CompleteJSONRequest, CompleteJSONResponse, TokenUsage } from "./ty
  * no conversion, and a server that is already running on most machines that
  * have it. llama-server listens on 8080, vLLM on 8000 and SGLang on 30000.
  */
-export const DEFAULT_SYSTEMONE_BASE_URL = "http://127.0.0.1:11434";
+export const DEFAULT_DECISION_BASE_URL = "http://127.0.0.1:11434";
 
 /**
  * NVIDIA Nemotron 3.5 Decision, 8B, NVFP4, as Ollama's library tags it. A
@@ -41,7 +41,7 @@ export const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
  * that, with room for the template; raise it with `stateLimit` to match a
  * server started with more.
  */
-export const DEFAULT_SYSTEMONE_STATE_LIMIT = 32_000;
+export const DEFAULT_DECISION_STATE_LIMIT = 32_000;
 
 /** Generous, because the first request after a start loads the weights. */
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -150,7 +150,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     : undefined;
 }
 
-export interface SystemOneProviderOptions {
+export interface DecisionServerProviderOptions {
   /** Default `http://127.0.0.1:11434`, Ollama's address. */
   baseUrl?: string;
   /**
@@ -171,7 +171,7 @@ export interface SystemOneProviderOptions {
  * Like `jev`, it decides and does nothing else: `completeJSON` refuses, and
  * detection never picks it.
  */
-export class SystemOneProvider implements DecisionProvider {
+export class DecisionServerProvider implements DecisionProvider {
   private readonly baseUrl: string;
   private readonly apiKey: string | undefined;
   private readonly apiKeyEnv: string | undefined;
@@ -181,25 +181,25 @@ export class SystemOneProvider implements DecisionProvider {
 
   constructor(
     private readonly model: string,
-    options: SystemOneProviderOptions = {},
+    options: DecisionServerProviderOptions = {},
   ) {
-    this.baseUrl = (options.baseUrl ?? DEFAULT_SYSTEMONE_BASE_URL).replace(/\/$/, "");
+    this.baseUrl = (options.baseUrl ?? DEFAULT_DECISION_BASE_URL).replace(/\/$/, "");
     this.apiKeyEnv = options.apiKeyEnv;
     if (options.apiKeyEnv !== undefined) {
       const key = process.env[options.apiKeyEnv];
       if (!key) {
         throw new InferenceError(
-          `The systemone provider needs ${options.apiKeyEnv} set, because apiKeyEnv names it. ` +
+          `The decision provider needs ${options.apiKeyEnv} set, because apiKeyEnv names it. ` +
             `A local server takes no key: leave apiKeyEnv unset unless the server was ` +
             `started with one.`,
         );
       }
       this.apiKey = key;
     }
-    const limit = options.stateLimit ?? DEFAULT_SYSTEMONE_STATE_LIMIT;
+    const limit = options.stateLimit ?? DEFAULT_DECISION_STATE_LIMIT;
     if (!Number.isInteger(limit) || limit <= 0) {
       throw new InferenceError(
-        `systemone stateLimit must be a positive whole number of tokens, got ${String(limit)}.`,
+        `decision stateLimit must be a positive whole number of tokens, got ${String(limit)}.`,
       );
     }
     this.limit = limit;
@@ -208,7 +208,7 @@ export class SystemOneProvider implements DecisionProvider {
   }
 
   provider(): string {
-    return "systemone";
+    return "decision";
   }
 
   modelName(): string {
@@ -218,7 +218,7 @@ export class SystemOneProvider implements DecisionProvider {
   completeJSON(_req: CompleteJSONRequest): Promise<CompleteJSONResponse> {
     return Promise.reject(
       new InferenceError(
-        "The systemone provider answers decisions only and cannot generate JSON. " +
+        "The decision provider answers decisions only and cannot generate JSON. " +
           "Call decide() on it, or choose another provider for completeJSON.",
       ),
     );
@@ -235,7 +235,7 @@ export class SystemOneProvider implements DecisionProvider {
   }
 
   private who(): string {
-    return `The System One server at ${this.baseUrl}`;
+    return `The decision server at ${this.baseUrl}`;
   }
 
   private async post(body: SystemOneRequest): Promise<string> {
@@ -257,7 +257,7 @@ export class SystemOneProvider implements DecisionProvider {
         );
       }
       throw new InferenceError(
-        `No System One server answered at ${this.baseUrl} (${causeOf(e)}). Start one, for ` +
+        `No decision server answered at ${this.baseUrl} (${causeOf(e)}). Start one, for ` +
           `example \`ollama pull ${NEMOTRON_DECISION_MODEL}\` with Ollama running, or ` +
           `point baseUrl at llama-server, vLLM or SGLang serving a decision model.`,
       );

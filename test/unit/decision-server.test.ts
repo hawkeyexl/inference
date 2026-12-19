@@ -1,5 +1,5 @@
 /**
- * The `systemone` provider: a local or self-hosted server that speaks the
+ * The `decision` provider: a local or self-hosted server that speaks the
  * System One API, such as llama.cpp's llama-server, Ollama, vLLM or SGLang
  * serving NVIDIA Nemotron 3.5 Decision (ADR 01020).
  *
@@ -8,7 +8,7 @@
  * real global `fetch`, so the URL, headers, body, status codes, timeouts and a
  * refused connection all go over a real socket. The server answers from a
  * script instead of from a multi-gigabyte model; the gated live suite in
- * `test/integration/live-systemone.test.ts` covers a real one.
+ * `test/integration/live-decision.test.ts` covers a real one.
  */
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -16,12 +16,12 @@ import type { AddressInfo } from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_MODELS,
-  DEFAULT_SYSTEMONE_BASE_URL,
-  DEFAULT_SYSTEMONE_STATE_LIMIT,
+  DEFAULT_DECISION_BASE_URL,
+  DEFAULT_DECISION_STATE_LIMIT,
   DETECTION_ORDER,
   InferenceError,
   NEMOTRON_DECISION_MODEL,
-  SystemOneProvider,
+  DecisionServerProvider,
   canDecide,
   makeProvider,
   makeProviderAsync,
@@ -129,7 +129,7 @@ async function closedPort(): Promise<string> {
   return `http://127.0.0.1:${port}`;
 }
 
-async function failure(p: SystemOneProvider): Promise<string> {
+async function failure(p: DecisionServerProvider): Promise<string> {
   const error = await p.decide(REQUEST).catch((e: unknown) => e);
   expect(error).toBeInstanceOf(InferenceError);
   return (error as Error).message;
@@ -137,35 +137,35 @@ async function failure(p: SystemOneProvider): Promise<string> {
 
 describe("construction", () => {
   it("names itself and its model, and can decide", async () => {
-    const p = new SystemOneProvider(NEMOTRON_DECISION_MODEL);
-    expect(p.provider()).toBe("systemone");
+    const p = new DecisionServerProvider(NEMOTRON_DECISION_MODEL);
+    expect(p.provider()).toBe("decision");
     expect(p.modelName()).toBe("nemotron-3.5-decision:8b-gguf-nvfp4");
     expect(canDecide(p)).toBe(true);
-    expect(await p.stateLimit()).toBe(DEFAULT_SYSTEMONE_STATE_LIMIT);
+    expect(await p.stateLimit()).toBe(DEFAULT_DECISION_STATE_LIMIT);
   });
 
   it("needs no API key, since a local server takes none", () => {
-    expect(() => new SystemOneProvider("m")).not.toThrow();
+    expect(() => new DecisionServerProvider("m")).not.toThrow();
   });
 
   it("refuses a named key variable that is not set", () => {
     vi.stubEnv("MY_DECISION_KEY", "");
-    expect(() => new SystemOneProvider("m", { apiKeyEnv: "MY_DECISION_KEY" })).toThrow(
+    expect(() => new DecisionServerProvider("m", { apiKeyEnv: "MY_DECISION_KEY" })).toThrow(
       /needs MY_DECISION_KEY set/,
     );
   });
 
   it("reports the stateLimit it is given", async () => {
-    const p = new SystemOneProvider("m", { stateLimit: 120_000 });
+    const p = new DecisionServerProvider("m", { stateLimit: 120_000 });
     expect(await p.stateLimit()).toBe(120_000);
   });
 
   it.each([0, -1, 1.5, Number.NaN])("rejects a stateLimit of %s", (stateLimit) => {
-    expect(() => new SystemOneProvider("m", { stateLimit })).toThrow(InferenceError);
+    expect(() => new DecisionServerProvider("m", { stateLimit })).toThrow(InferenceError);
   });
 
   it("refuses completeJSON, which a decision model cannot answer", async () => {
-    const p = new SystemOneProvider("m");
+    const p = new DecisionServerProvider("m");
     await expect(
       p.completeJSON({ system: "s", user: "u", schema: {}, temperature: 0 }),
     ).rejects.toThrow(/answers decisions only/);
@@ -175,7 +175,7 @@ describe("construction", () => {
 describe("the request", () => {
   it("posts the decision request to /v1/systemone, with the model, and no key", async () => {
     const { url, seen } = await serve(reply(OK));
-    await new SystemOneProvider("nemotron-3.5-decision", { baseUrl: url }).decide(REQUEST);
+    await new DecisionServerProvider("nemotron-3.5-decision", { baseUrl: url }).decide(REQUEST);
     expect(seen).toHaveLength(1);
     expect(seen[0]!.method).toBe("POST");
     expect(seen[0]!.url).toBe("/v1/systemone");
@@ -195,7 +195,7 @@ describe("the request", () => {
     // llama-server rejects any other top-level field for a text decision, and
     // any question field but type, instructions and criteria.
     const { url, seen } = await serve(reply(OK));
-    await new SystemOneProvider("m", { baseUrl: url }).decide(REQUEST);
+    await new DecisionServerProvider("m", { baseUrl: url }).decide(REQUEST);
     expect(Object.keys(seen[0]!.body).sort()).toEqual(["model", "questions", "state"]);
     for (const question of Object.values(seen[0]!.body["questions"] as object)) {
       expect(Object.keys(question as object).sort()).toEqual(["criteria", "instructions", "type"]);
@@ -205,7 +205,7 @@ describe("the request", () => {
   it("sends a bearer key when a key variable is named", async () => {
     vi.stubEnv("MY_DECISION_KEY", "secret-for-tests");
     const { url, seen } = await serve(reply(OK));
-    await new SystemOneProvider("m", { baseUrl: url, apiKeyEnv: "MY_DECISION_KEY" }).decide(
+    await new DecisionServerProvider("m", { baseUrl: url, apiKeyEnv: "MY_DECISION_KEY" }).decide(
       REQUEST,
     );
     expect(seen[0]!.headers["authorization"]).toBe("Bearer secret-for-tests");
@@ -213,13 +213,13 @@ describe("the request", () => {
 
   it("honours a baseUrl with a trailing slash", async () => {
     const { url, seen } = await serve(reply(OK));
-    await new SystemOneProvider("m", { baseUrl: `${url}/` }).decide(REQUEST);
+    await new DecisionServerProvider("m", { baseUrl: `${url}/` }).decide(REQUEST);
     expect(seen[0]!.url).toBe("/v1/systemone");
   });
 
   it("applies the shared request validation before any call", async () => {
     const { url, seen } = await serve(reply(OK));
-    const p = new SystemOneProvider("m", { baseUrl: url });
+    const p = new DecisionServerProvider("m", { baseUrl: url });
     await expect(p.decide({ state: "s", questions: {} })).rejects.toThrow(/at least one question/);
     expect(seen).toHaveLength(0);
   });
@@ -233,7 +233,7 @@ describe("the request", () => {
     const { url, seen } = await serve(
       reply({ error: { code: 400, message: "questions.q: too many options" } }, 400),
     );
-    const error = await new SystemOneProvider("m", { baseUrl: url })
+    const error = await new DecisionServerProvider("m", { baseUrl: url })
       .decide({ state: "s", questions: { q: { type: "choice", instructions: "i", criteria } } })
       .catch((e: unknown) => e);
     expect(seen).toHaveLength(1);
@@ -244,7 +244,7 @@ describe("the request", () => {
 describe("the response", () => {
   it("becomes answers through the shared normalization, plus usage", async () => {
     const { url } = await serve(reply(OK));
-    const res = await new SystemOneProvider("m", { baseUrl: url }).decide(REQUEST);
+    const res = await new DecisionServerProvider("m", { baseUrl: url }).decide(REQUEST);
     expect(res.answers["team"]).toEqual({
       choice: "platform",
       probabilities: { billing: 0.04, platform: 0.96 },
@@ -260,7 +260,7 @@ describe("the response", () => {
     const body = structuredClone(OK) as { answers: Record<string, Record<string, unknown>> };
     for (const answer of Object.values(body.answers)) delete answer["type"];
     const { url } = await serve(reply(body));
-    const res = await new SystemOneProvider("m", { baseUrl: url }).decide(REQUEST);
+    const res = await new DecisionServerProvider("m", { baseUrl: url }).decide(REQUEST);
     expect(res.answers["team"]?.choice).toBe("platform");
   });
 
@@ -272,9 +272,9 @@ describe("the response", () => {
     ["has no probabilities", { answers: { ...OK.answers, team: { type: "choice", choice: "x" } } }],
   ])("is rejected as unreadable when it %s", async (_name, body) => {
     const { url } = await serve(reply(body));
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain(
-      `The System One server at ${url} returned a response this library cannot read`,
+      `The decision server at ${url} returned a response this library cannot read`,
     );
   });
 });
@@ -282,8 +282,8 @@ describe("the response", () => {
 describe("failures", () => {
   it("says no server is listening, and how to start one", async () => {
     const url = await closedPort();
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
-    expect(message).toContain(`No System One server answered at ${url}`);
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
+    expect(message).toContain(`No decision server answered at ${url}`);
     expect(message).toContain("ollama pull nemotron-3.5-decision");
   });
 
@@ -291,21 +291,21 @@ describe("failures", () => {
     const { url } = await serve(
       reply({ error: { code: 400, message: "questions.team: unsupported field: multiple" } }, 400),
     );
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain("rejected the request as invalid (HTTP 400)");
     expect(message).toContain("unsupported field: multiple");
   });
 
   it("says a 401 needs the server's key", async () => {
     const { url } = await serve(reply({ error: "missing bearer token" }, 401));
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain("HTTP 401");
     expect(message).toContain("apiKeyEnv");
   });
 
   it("says a 404 means no decision endpoint or no such model", async () => {
     const { url } = await serve(reply({ error: "model 'm' not found" }, 404));
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain("HTTP 404");
     expect(message).toContain('model "m"');
     expect(message).toContain("model 'm' not found");
@@ -313,13 +313,13 @@ describe("failures", () => {
 
   it("says a 501 means the loaded model is not a decision model", async () => {
     const { url } = await serve(reply({ error: { message: "not a decision model" } }, 501));
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain("not a decision model (HTTP 501)");
   });
 
   it("reports any other status with its code and body text", async () => {
     const { url } = await serve(reply("upstream exploded", 502));
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url }));
     expect(message).toContain("HTTP 502");
     expect(message).toContain("upstream exploded");
   });
@@ -328,39 +328,39 @@ describe("failures", () => {
     const { url } = await serve(() => {
       // Never answers.
     });
-    const message = await failure(new SystemOneProvider("m", { baseUrl: url, timeoutMs: 50 }));
+    const message = await failure(new DecisionServerProvider("m", { baseUrl: url, timeoutMs: 50 }));
     expect(message).toContain("timed out after 50ms");
   });
 });
 
 describe("the factory", () => {
-  it("builds a systemone provider with Nemotron 3.5 Decision as its default model", () => {
-    const p = makeProvider({ provider: "systemone" });
-    expect(p).toBeInstanceOf(SystemOneProvider);
+  it("builds a decision provider with Nemotron 3.5 Decision as its default model", () => {
+    const p = makeProvider({ provider: "decision" });
+    expect(p).toBeInstanceOf(DecisionServerProvider);
     expect(p.modelName()).toBe(NEMOTRON_DECISION_MODEL);
-    expect(DEFAULT_MODELS.systemone).toBe(NEMOTRON_DECISION_MODEL);
-    expect(resolveProviderIdentity({ provider: "systemone" })).toEqual({
-      provider: "systemone",
+    expect(DEFAULT_MODELS.decision).toBe(NEMOTRON_DECISION_MODEL);
+    expect(resolveProviderIdentity({ provider: "decision" })).toEqual({
+      provider: "decision",
       model: NEMOTRON_DECISION_MODEL,
     });
   });
 
   it("defaults to Ollama's address", () => {
-    expect(DEFAULT_SYSTEMONE_BASE_URL).toBe("http://127.0.0.1:11434");
+    expect(DEFAULT_DECISION_BASE_URL).toBe("http://127.0.0.1:11434");
   });
 
   it("takes a model, baseUrl, key variable, timeout and stateLimit from the spec", async () => {
     vi.stubEnv("VLLM_KEY", "vllm-secret");
     const { url, seen } = await serve(reply(OK));
     const p = await makeProviderAsync({
-      provider: "systemone",
+      provider: "decision",
       model: "nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16",
       baseUrl: url,
       apiKeyEnv: "VLLM_KEY",
       timeoutMs: 5_000,
-      systemone: { stateLimit: 131_072 },
+      decision: { stateLimit: 131_072 },
     });
-    if (!canDecide(p)) throw new Error("systemone must decide");
+    if (!canDecide(p)) throw new Error("decision must decide");
     expect(await p.stateLimit()).toBe(131_072);
     await p.decide(REQUEST);
     expect(seen[0]!.body["model"]).toBe("nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16");
@@ -368,6 +368,6 @@ describe("the factory", () => {
   });
 
   it("is never picked by auto-detection", () => {
-    expect(DETECTION_ORDER).not.toContain("systemone");
+    expect(DETECTION_ORDER).not.toContain("decision");
   });
 });

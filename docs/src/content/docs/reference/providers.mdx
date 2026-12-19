@@ -90,31 +90,31 @@ if (canDecide(provider)) {
 }
 ```
 
-Of the built-in providers, `JevProvider`, `SystemOneProvider`, `LlamaCppProvider` and `MockProvider`
+Of the built-in providers, `JevProvider`, `DecisionServerProvider`, `LlamaCppProvider` and `MockProvider`
 decide. See [Jev](#jev), [local decision servers](#local-decision-servers),
 [local-model decisions](/inference/reference/local-models/#decisions) and [mock](#mock).
 
 ## `ProviderSpec`
 
 ```ts
-type ProviderName = "anthropic" | "openai" | "claude-cli" | "jev" | "systemone" | "mock" | "llama-cpp";
+type ProviderName = "anthropic" | "openai" | "claude-cli" | "jev" | "decision" | "mock" | "llama-cpp";
 type ProviderSelector = ProviderName | "auto";
 
 interface ProviderSpec {
   provider?: ProviderSelector;   // omit or "auto" to detect; needs makeProviderAsync
   model?: string | null;         // null/undefined -> per-provider default
   apiKeyEnv?: string | null;     // null/undefined -> the provider's default var
-                                 // (systemone has none: unset sends no key)
-  baseUrl?: string;              // openai, jev and systemone
+                                 // (decision has none: unset sends no key)
+  baseUrl?: string;              // openai, jev and decision
   command?: string;              // claude-cli only, default "claude"
   timeoutMs?: number;            // claude-cli: default 180000. jev: default 60000.
-                                 // systemone: default 120000
+                                 // decision: default 120000
   pricing?: Pricing;             // not used to construct; carried so one object
                                  // serves both makeProvider and pricingFor
   anthropic?: AnthropicProviderOptions;
   openai?: OpenAICompatProviderOptions;
   jev?: JevProviderOptions;
-  systemone?: SystemOneProviderOptions;
+  decision?: DecisionServerProviderOptions;
   llamaCpp?: LlamaCppProviderOptions;
   exec?: ExecFn;                 // test seam for claude-cli
   llamaRuntime?: LlamaRuntime;   // test seam for llama-cpp
@@ -154,8 +154,8 @@ case, so you can switch over wholesale.
 const DEFAULT_MODELS: Record<ProviderName, string>;
 const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
 const DEFAULT_JEV_BASE_URL = "https://api.typesafe.ai";
-const DEFAULT_SYSTEMONE_BASE_URL = "http://127.0.0.1:11434";  // Ollama
-const DEFAULT_SYSTEMONE_STATE_LIMIT = 32000;
+const DEFAULT_DECISION_BASE_URL = "http://127.0.0.1:11434";  // Ollama
+const DEFAULT_DECISION_STATE_LIMIT = 32000;
 const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
 ```
 
@@ -165,7 +165,7 @@ const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
 | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `claude-cli` | `claude-sonnet-4-5` | — (local CLI auth) |
 | `jev` | `jev-latest` | `TYPESAFE_API_KEY` |
-| `systemone` | `nemotron-3.5-decision:8b-gguf-nvfp4` | — (none sent unless `apiKeyEnv` is set) |
+| `decision` | `nemotron-3.5-decision:8b-gguf-nvfp4` | — (none sent unless `apiKeyEnv` is set) |
 | `mock` | `mock-model` | — |
 | `llama-cpp` | `auto` | — |
 
@@ -181,7 +181,7 @@ function resetClaudeCliProbe(): void;            // test seam
 
 `DETECTION_ORDER` is `["anthropic", "openai", "claude-cli", "llama-cpp"]`. `mock` is deliberately
 absent — it answers `{ json: {} }` unless scripted, which would sail through as a non-error result.
-`jev` and `systemone` are absent too: they answer decisions only, so neither can stand in for a
+`jev` and `decision` are absent too: they answer decisions only, so neither can stand in for a
 provider that answers `completeJSON`, and `jev` needs a paid key. Name one to use it.
 
 `detectProvider` returns the first available provider and throws an `InferenceError` naming every
@@ -216,8 +216,8 @@ interface JevProviderOptions {
   fetch?: typeof fetch;     // test seam
 }
 
-interface SystemOneProviderOptions {
-  baseUrl?: string;         // default DEFAULT_SYSTEMONE_BASE_URL, Ollama's address
+interface DecisionServerProviderOptions {
+  baseUrl?: string;         // default DEFAULT_DECISION_BASE_URL, Ollama's address
   apiKeyEnv?: string;       // a variable holding a bearer key; unset sends none
   timeoutMs?: number;       // default 120000
   stateLimit?: number;      // what stateLimit() reports, default 32000
@@ -253,8 +253,8 @@ class ClaudeCliProvider implements InferenceProvider {
 class JevProvider implements DecisionProvider {
   constructor(model: string, apiKeyEnv: string, options?: JevProviderOptions);
 }
-class SystemOneProvider implements DecisionProvider {
-  constructor(model: string, options?: SystemOneProviderOptions);
+class DecisionServerProvider implements DecisionProvider {
+  constructor(model: string, options?: DecisionServerProviderOptions);
 }
 class MockProvider implements DecisionProvider {
   readonly requests: CompleteJSONRequest[];
@@ -309,13 +309,13 @@ cache key naming it does not pin the weights. Pass a pinned name such as `jev-1.
 
 ## Local decision servers
 
-`systemone` reaches a decision model you run yourself, over the same System One API `jev` uses.
+`decision` reaches a decision model you run yourself, over the same System One API `jev` uses.
 NVIDIA Nemotron 3.5 Decision is the default: an open 8B model that returns a probability for each
 option and generates no text. Every runtime NVIDIA lists for it answers `POST /v1/systemone` with
 this request shape, so the provider is the same whichever one you start.
 
 ```ts
-const provider = makeProvider({ provider: "systemone" });   // Ollama on 127.0.0.1:11434
+const provider = makeProvider({ provider: "decision" });   // Ollama on 127.0.0.1:11434
 if (canDecide(provider)) {
   const { answers, usage } = await provider.decide(request);
 }
@@ -331,7 +331,7 @@ if (canDecide(provider)) {
 - No key is sent unless `apiKeyEnv` names one. A server started with a key, such as vLLM's
   `--api-key`, needs it; a named variable that is unset throws at construction.
 - `stateLimit()` is 32000 by default, inside the 32768-token context NVIDIA's vLLM and SGLang
-  commands start with. Nemotron reads up to 131072 tokens, so raise `systemone.stateLimit` to match
+  commands start with. Nemotron reads up to 131072 tokens, so raise `decision.stateLimit` to match
   a server started with more.
 - Option and question limits belong to the server: Nemotron takes 256 options and 512 questions,
   `transformers serve` 26 options. The provider sends the request as is and reports the server's
@@ -341,7 +341,7 @@ if (canDecide(provider)) {
   `confidence` here follows the [decision rule](#decisions), not the server's field.
 - `usage` is the server's `input_tokens` and `output_tokens`; Nemotron's output is always 0.
 - The timeout is 120 seconds, because the first request after a server starts loads the weights.
-- `completeJSON` rejects with an `InferenceError`. Detection never picks `systemone`.
+- `completeJSON` rejects with an `InferenceError`. Detection never picks `decision`.
 
 The model name is cache-key material. Ollama's `nemotron-3.5-decision:8b-gguf-nvfp4` is a pinned
 tag; with another runtime, the Hugging Face ID names the weights.

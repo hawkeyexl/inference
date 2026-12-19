@@ -4,7 +4,7 @@ date: 2026-12-18
 decision-makers: [hawkeyexl]
 ---
 
-# Reach local decision models such as Nemotron 3.5 Decision over the System One API, with a `systemone` provider
+# Reach local decision models such as Nemotron 3.5 Decision over the System One API, with a `decision` provider
 
 ## Context and Problem Statement
 
@@ -54,37 +54,44 @@ and llama.cpp's source at `master` (PR #33620, merged 2026-12-11 as `441c230`):
 - Load the GGUF in the existing `llama-cpp` provider and decide from letter probabilities
 - Run `llama-server` from the library and talk to it
 - Point the `jev` provider at a local URL
-- A `systemone` provider for any server that speaks the System One API
+- A `decision` provider for any server that speaks the System One API
 
 ## Decision Outcome
 
-Chosen option: "A `systemone` provider for any server that speaks the System One API", because the
+Chosen option: "A `decision` provider for any server that speaks the System One API", because the
 runtimes already agree on the wire format the library adopted in ADR 01013, and the provider is
 then the same whichever runtime the consumer starts.
 
 ### The provider
 
-- `ProviderName` gains `"systemone"`. `new SystemOneProvider(model, { baseUrl, apiKeyEnv,
-  timeoutMs, stateLimit, fetch })`, or `makeProvider({ provider: "systemone" })`.
+- `ProviderName` gains `"decision"`. `new DecisionServerProvider(model, { baseUrl, apiKeyEnv,
+  timeoutMs, stateLimit, fetch })`, or `makeProvider({ provider: "decision" })`.
 - The default model is `NEMOTRON_DECISION_MODEL`, `nemotron-3.5-decision:8b-gguf-nvfp4`: Ollama's
   pinned tag, because the model name is cache-key material and the bare name moves. The default
   base URL is Ollama's, `http://127.0.0.1:11434`, because one `ollama pull` is the shortest path to
   a running model. Other runtimes are a `baseUrl` and a `model` away.
 - No key by default. `apiKeyEnv` names a variable for a server started with one; a named variable
   that is unset throws at construction, as for the hosted providers.
-- `stateLimit()` is `DEFAULT_SYSTEMONE_STATE_LIMIT`, 32000, unless `systemone.stateLimit` says
+- `stateLimit()` is `DEFAULT_DECISION_STATE_LIMIT`, 32000, unless `decision.stateLimit` says
   otherwise. The library cannot see how much context the server allocated, and 32000 fits inside
   the 32768 NVIDIA's own launch commands use.
 - No client-side option or question cap. The limit is the server's and differs by runtime (256 on
   llama-server, 26 on `transformers serve`), so a cap here would be wrong for one of them. The
   server's `400` and its reason come back as an `InferenceError`.
 - The timeout is 120 seconds, twice Jev's, because the first request after a start loads weights.
-- `completeJSON` rejects. `systemone` is not in `DETECTION_ORDER`.
+- `completeJSON` rejects. `decision` is not in `DETECTION_ORDER`.
+
+### The name
+
+The provider is `decision`, the name a consumer asks for: a local decision model. The class is
+`DecisionServerProvider` and not `DecisionProvider`, because that name is already the capability
+interface every deciding provider implements (ADR 01013). The wire helpers keep the API's own name,
+System One, because that is what the endpoint is called on every runtime.
 
 ### One wire format, in one place
 
 `toSystemOneRequest`, `fromSystemOneResponse` and the error-body reader move from `jev.ts` to
-`systemone.ts`, and `jev.ts` uses them. `toJevRequest` and the `JevRequest` type stay as names for
+`decision-server.ts`, and `jev.ts` uses them. `toJevRequest` and the `JevRequest` type stay as names for
 the same function and type. Jev's messages are unchanged.
 
 Reading a response now accepts an answer that omits `type`, and still rejects one that names
@@ -117,13 +124,13 @@ model; a timeout says the first request loads the model. The library does not re
 
 ### Confirmation
 
-`test/unit/systemone.test.ts` runs a real HTTP server on a loopback port and the real `fetch`. It
+`test/unit/decision-server.test.ts` runs a real HTTP server on a loopback port and the real `fetch`. It
 pins the URL, the body (only the fields llama-server accepts), the absent and present bearer key,
 validation before any call, the normalization of a response including the margin-style
 `confidence`, usage, an answer without `type`, each malformed body, a refused connection, `400`,
 `401`, `404`, `501`, another status, the timeout, the factory defaults and spec fields, and absence
 from detection. `test/unit/jev.test.ts` is unchanged and still passes over the shared wire code.
-`test/integration/live-systemone.test.ts`, gated on `INFERENCE_LIVE_SYSTEMONE`, asks a real server
+`test/integration/live-decision.test.ts`, gated on `INFERENCE_LIVE_DECISION`, asks a real server
 two clear questions. `scripts/check-docs-exports.mjs` and `scripts/check-error-coverage.mjs` hold
 the reference pages to the new exports and messages.
 
@@ -157,7 +164,7 @@ as ADR 01015 already noted for `jev`.
   defaults to `jev-latest`. A local server needs none of those, and the cache key would say `jev`
   for weights that are not Jev's.
 
-### A `systemone` provider (chosen)
+### A `decision` provider (chosen)
 
 - Good, because it covers every runtime that serves the model, and any future decision model on
   them.

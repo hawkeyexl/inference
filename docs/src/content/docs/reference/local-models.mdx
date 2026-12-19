@@ -58,7 +58,7 @@ measured on this library's task. It needs a node-llama-cpp whose bundled llama.c
 A decision model such as NVIDIA Nemotron 3.5 Decision is not in this catalog. It reads its input
 with bidirectional attention and scores options at a mask token, which this provider's
 letter-probability decisions cannot do. Run it on a server and use the
-[`systemone` provider](/inference/reference/providers/#local-decision-servers).
+[`decision` provider](/inference/reference/providers/#local-decision-servers).
 
 The catalog is a **vetted default set, not a whitelist gate** — any Hugging Face GGUF reference or
 local `.gguf` path also works.

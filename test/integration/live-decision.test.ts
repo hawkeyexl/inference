@@ -1,31 +1,31 @@
 /**
- * Live decision-server check. Skipped unless INFERENCE_LIVE_SYSTEMONE is set,
+ * Live decision-server check. Skipped unless INFERENCE_LIVE_DECISION is set,
  * so the default suite never needs a running server or a decision model.
  *
  * Run it against Ollama with Nemotron 3.5 Decision pulled:
  *
  *   ollama pull nemotron-3.5-decision:8b-gguf-nvfp4
- *   INFERENCE_LIVE_SYSTEMONE=http://127.0.0.1:11434 \
- *     npx vitest run test/integration/live-systemone.test.ts
+ *   INFERENCE_LIVE_DECISION=http://127.0.0.1:11434 \
+ *     npx vitest run test/integration/live-decision.test.ts
  *
  * Point it at llama-server, vLLM or SGLang instead by changing the URL, and set
- * INFERENCE_LIVE_SYSTEMONE_MODEL to the model name that server expects.
+ * INFERENCE_LIVE_DECISION_MODEL to the model name that server expects.
  */
 import { describe, expect, it } from "vitest";
 import { NEMOTRON_DECISION_MODEL, canDecide, makeProvider } from "../../src/index.js";
 
-const baseUrl = process.env["INFERENCE_LIVE_SYSTEMONE"];
+const baseUrl = process.env["INFERENCE_LIVE_DECISION"];
 const live = baseUrl ? describe : describe.skip;
 
 live("live System One decision server", () => {
   const provider = makeProvider({
-    provider: "systemone",
-    model: process.env["INFERENCE_LIVE_SYSTEMONE_MODEL"] ?? NEMOTRON_DECISION_MODEL,
+    provider: "decision",
+    model: process.env["INFERENCE_LIVE_DECISION_MODEL"] ?? NEMOTRON_DECISION_MODEL,
     ...(baseUrl ? { baseUrl } : {}),
   });
 
   it("answers clear questions with the expected option, confidently", async () => {
-    if (!canDecide(provider)) throw new Error("systemone must decide");
+    if (!canDecide(provider)) throw new Error("decision must decide");
     const res = await provider.decide({
       state: {
         ticket: "Since 09:12 every checkout on our store returns a 500 error. Customers can't pay.",

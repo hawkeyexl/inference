@@ -7,8 +7,8 @@
  * and cannot stand in for the providers that do answer `completeJSON`.
  *
  * The decision request shape was copied from this API (ADR 01013), so the
- * request mapping is one-to-one. It lives in `systemone.ts`, shared with the
- * `systemone` provider, because local decision servers now speak the same
+ * request mapping is one-to-one. It lives in `decision-server.ts`, shared with the
+ * `decision` provider, because local decision servers now speak the same
  * wire format (ADR 01020).
  */
 import { InferenceError } from "../types.js";
@@ -19,8 +19,8 @@ import {
   parseSystemOneBody,
   systemOneErrorDetail,
   toSystemOneRequest,
-} from "./systemone.js";
-import type { SystemOneRequest } from "./systemone.js";
+} from "./decision-server.js";
+import type { SystemOneRequest } from "./decision-server.js";
 import type { CompleteJSONRequest, CompleteJSONResponse } from "./types.js";
 
 export const DEFAULT_JEV_BASE_URL = "https://api.typesafe.ai";
