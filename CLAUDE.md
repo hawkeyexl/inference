@@ -38,6 +38,7 @@ durable — a gotcha, a decision, a convention — record it **in the repo, in t
 |---|---|
 | Behavior decisions, contracts, trade-offs | [adrs/](adrs) (MADR) |
 | Repo-wide agent workflow rules | This file |
+| What reviewers flag, skip, and how findings are reported | [REVIEW.md](REVIEW.md) |
 | User-facing API, providers, options | [docs/](docs) — the site; [README.md](README.md) routes into it |
 | Who the docs serve and why a page exists | [docs/content-strategy/](docs/content-strategy) |
 | Ephemeral working notes | `.tmp/` (gitignored) — never committed |
@@ -118,7 +119,35 @@ invalidates every cached ensemble in every consuming repo. Treat its shape as a 
 
 Changes land on `main` via a branch and a pull request, not direct pushes. Branch names follow the
 release channels (`feat/**` gets its own npm dist-tag; `fix/**`, `docs/**`, etc. for the rest). The
-PR body carries the docs-impact statement and links any ADRs. CI must be green before merge.
+PR body follows [.github/pull_request_template.md](.github/pull_request_template.md): it carries the
+docs-impact statement and links any ADRs. Every check must pass before merge; the `all-checks` job
+waits for all of them.
+
+Review works the way it does in Doc Detective ([ADR 01022](adrs/01022-review-by-risk-tier-with-doc-detectives-reviewer.md)):
+
+- **[REVIEW.md](REVIEW.md) is the review rulebook:** what failure looks like in each area, what to
+  skip, the finding tags (**Important**, **Nit**, **Pre-existing**, **Security**), and the summary
+  format. When this file's invariants change, update its table in the same change.
+- **Verify and self-review before opening the PR.** Paste the commands you ran and their output into
+  the template's Testing section. Then review your own diff in a fresh context: run `/code-review`
+  and `/security-review` locally, or a subagent that sees only the diff and REVIEW.md. Fix what they
+  find first. Each finding the PR bot would have caught saves a review round.
+- **Earn the Claude bot's approval.** On every non-draft PR, a security pass and then the Claude
+  review run ([claude-pr-review.yml](.github/workflows/claude-pr-review.yml)). The bot approves the
+  current head once no **Important** or **Security** finding is open. That approval is enough to
+  merge a Low- or Medium-tier PR. A PR that touches a path in [.github/CODEOWNERS](.github/CODEOWNERS)
+  is High tier and needs a maintainer too. The bot never approves a PR a bot opened, so Dependabot
+  PRs need a maintainer.
+- **Get there by fixing.** Fix its findings and push. The bot reviews again after each push, only
+  the new commits, and from the 4th round posts only new **Important** findings.
+- **Tag each bot finding's outcome before you resolve it.** Reply on its thread with one line:
+  `outcome: fixed`, `outcome: wrong`, `outcome: intentional`, or `outcome: didn't matter`, then a
+  reason. The weekly review metrics count these.
+- **When a review misses a bug, fix it at the source.** If a bug the reviewer should have caught
+  reaches `main`, the fix also adds a rule to REVIEW.md or a test, so the same miss can't recur.
+- **Other bots don't gate,** including CodeRabbit. Still fix its valid findings.
+- **Watch the PR while you wait** on a review, an approval, or CI; the `monitor-pr` skill in
+  [.claude/skills/](.claude/skills) does this. Don't wait silently.
 
 ## Development workflow (required)
 

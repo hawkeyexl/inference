@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+# Same settings as Doc Detective's (ADR 01022).
+language: "en-US"
+early_access: false
+reviews:
+  # CodeRabbit comments only. It never sets a review status, so it can't
+  # block a merge; the Claude review gates merges (REVIEW.md, CLAUDE.md).
+  request_changes_workflow: false
+  high_level_summary: true
+  poem: true
+  review_status: true
+  review_details: false
+  auto_review:
+    enabled: true
+    drafts: false
+    auto_pause_after_reviewed_commits: 0
+  path_filters:
+    # Generated: npm writes the locks, semantic-release writes the changelog.
+    - "!package-lock.json"
+    - "!docs/package-lock.json"
+    - "!CHANGELOG.md"
+    # docs/** and examples/** are intentionally INCLUDED so pages and their
+    # executable samples get reviewed.
+  tools:
+    github-checks:
+      enabled: true
+      timeout_ms: 90000
+chat:
+  auto_reply: true

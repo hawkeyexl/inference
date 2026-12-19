@@ -1,0 +1,29 @@
+# Weekly dependency updates. commitlint checks every pull request's commits,
+# Dependabot's included, so the subject is `build(deps): bump ...` or
+# `build(deps-dev): bump ...`. That passes, and cuts no release on its own.
+# Dependabot PRs get no secrets, so the Claude review skips them and they need a
+# maintainer's approval (ADR 01022).
+
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+  # The docs site is its own private workspace with its own lock.
+  - package-ecosystem: "npm"
+    directory: "/docs"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "build"
+      include: "scope"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "ci"
