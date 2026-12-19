@@ -27,7 +27,7 @@ const { samples, sampleRate, guessed } = await synthesize({ text: "Click New pro
 
 The first call installs two packages into the library's runtime directory and downloads about 400 MB of weights into
 its models directory, the same places the [local LLM provider](/inference/local/) uses. Set
-`INFERENCE_NO_AUTO_INSTALL=1` to refuse both. `quality: "int8"` uses a model a third the size.
+`INFERENCE_NO_AUTO_INSTALL=1` to refuse both. `quality: "int8"` uses a model a third the size, which synthesizes about three times slower on a CPU.
 
 <Aside type="caution">
 English only, for now. Any other `language` throws an `InferenceError`.
