@@ -153,6 +153,17 @@ export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
       notes:
         "MoE: 25.2B total, 3.8B active — infers near E4B speed if it fits in memory.",
     },
+    "nemotron-3.5-decision-8b": {
+      // No official GGUF exists; this is the most-downloaded community
+      // conversion, made with llama.cpp's converter (441c230), at Q4_K_M.
+      uri: "hf:dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF/NVIDIA-Nemotron-3.5-Decision-8B-Q4_K_M.gguf",
+      sizeBytes: 5_198_393_216,
+      license: "OpenMDW-1.1",
+      notes:
+        "NVIDIA Nemotron 3.5 Decision 8B, for decide() only: it scores options at a " +
+        "mask token with bidirectional attention and cannot write text, so it is never " +
+        "a tier. Runs in-process, no server needed (ADR 01020).",
+    },
     "gemma-4-e2b-q2": {
       uri: "hf:unsloth/gemma-4-E2B-it-qat-GGUF/gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf",
       sizeBytes: 2_186_186_784,

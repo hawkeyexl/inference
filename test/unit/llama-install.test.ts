@@ -86,8 +86,8 @@ describe("installing into a fresh prefix", () => {
     expect(cmd).toContain("install");
     expect(cmd).toContain("--prefix");
     expect(cmd).toContain(directory);
-    // Below 3.19.0 there is no Gemma 4 support, so nothing in the catalog loads.
-    expect(cmd.join(" ")).toContain("node-llama-cpp@^3.19.0");
+    // 3.22.4 is the release Nemotron 3.5 Decision was verified on (ADR 01020).
+    expect(cmd.join(" ")).toContain("node-llama-cpp@^3.22.4");
   });
 
   it("anchors npm with a package.json so it cannot walk up and install elsewhere", async () => {

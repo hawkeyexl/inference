@@ -13,6 +13,7 @@ import { AnthropicProvider } from "./anthropic.js";
 import { OpenAICompatProvider } from "./openai-compat.js";
 import { ClaudeCliProvider } from "./claude-cli.js";
 import { JevProvider } from "./jev.js";
+import { NEMOTRON_DECISION_MODEL, DecisionServerProvider } from "./decision-server.js";
 import { MockProvider } from "./mock.js";
 import { LlamaCppProvider, defaultLlamaRuntime } from "./llama-cpp.js";
 import {
@@ -26,6 +27,7 @@ import {
 import { detectProvider, warnPendingDownload } from "./detect.js";
 import type { AnthropicProviderOptions } from "./anthropic.js";
 import type { JevProviderOptions } from "./jev.js";
+import type { DecisionServerProviderOptions } from "./decision-server.js";
 import type { OpenAICompatProviderOptions } from "./openai-compat.js";
 import type { MockDecisions, MockResponse } from "./mock.js";
 import type {
@@ -41,6 +43,7 @@ export type ProviderName =
   | "openai"
   | "claude-cli"
   | "jev"
+  | "decision"
   | "mock"
   | "llama-cpp";
 
@@ -56,13 +59,16 @@ export interface ProviderSpec {
   provider?: ProviderSelector;
   /** null/undefined selects the per-provider default. */
   model?: string | null;
-  /** Env var NAME holding the API key; null/undefined selects the default. */
+  /**
+   * Env var NAME holding the API key; null/undefined selects the default.
+   * decision has no default: unset sends no key, which a local server needs.
+   */
   apiKeyEnv?: string | null;
-  /** openai and jev. */
+  /** openai, jev and decision. */
   baseUrl?: string;
   /** claude-cli only: the executable to run. */
   command?: string;
-  /** claude-cli: subprocess timeout. jev: request timeout. */
+  /** claude-cli: subprocess timeout. jev and decision: request timeout. */
   timeoutMs?: number;
   /**
    * Pricing override for this model. Not used to construct the provider —
@@ -74,6 +80,7 @@ export interface ProviderSpec {
   anthropic?: AnthropicProviderOptions;
   openai?: OpenAICompatProviderOptions;
   jev?: JevProviderOptions;
+  decision?: DecisionServerProviderOptions;
   llamaCpp?: LlamaCppProviderOptions;
   /** Test seam for the claude-cli provider. */
   exec?: ExecFn;
@@ -94,6 +101,10 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   // The alias TypeSafe moves to its newest stable Jev. A decision provider
   // only: it never answers `completeJSON`, and detection never picks it.
   jev: "jev-latest",
+  // NVIDIA Nemotron 3.5 Decision on a local System One server, Ollama's tag
+  // by default. Decisions only, and never detected, for the same reasons as
+  // jev: it cannot answer `completeJSON` (ADR 01020).
+  decision: NEMOTRON_DECISION_MODEL,
   mock: "mock-model",
   // A selector, not a pinned model: which weights a tier points at is then a
   // catalog change rather than an API change. Resolving it needs the async
@@ -256,6 +267,13 @@ export function makeProvider(spec: ProviderSpec): InferenceProvider {
     case "jev":
       return new JevProvider(model, spec.apiKeyEnv ?? DEFAULT_API_KEY_ENV["jev"]!, {
         ...(spec.jev ?? {}),
+        ...(spec.baseUrl !== undefined ? { baseUrl: spec.baseUrl } : {}),
+        ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
+      });
+    case "decision":
+      return new DecisionServerProvider(model, {
+        ...(spec.decision ?? {}),
+        ...(spec.apiKeyEnv != null ? { apiKeyEnv: spec.apiKeyEnv } : {}),
         ...(spec.baseUrl !== undefined ? { baseUrl: spec.baseUrl } : {}),
         ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
       });

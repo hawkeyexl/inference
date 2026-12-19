@@ -86,6 +86,8 @@ export interface DecideSequence {
   probe(tokens: number[], topK?: number): Promise<Map<number, number>>;
   /** Remove tokens `[start, end)`, restoring or re-evaluating what remains as needed. */
   erase(start: number, end: number): Promise<void>;
+  /** Present when the model is a decision model that reads requests in its own format. */
+  readonly decision?: DecisionModel;
   /**
    * Evaluate `tokens`, then yield each token generated under the schema's
    * grammar, ending before an end-of-generation token. A yielded token is in
@@ -166,6 +168,7 @@ export async function decideOn(
   options: LlamaDecideOptions,
 ): Promise<LlamaDecideResult> {
   const sequence = sequenceOf(session);
+  if (sequence.decision) return decideNatively(session, sequence, sequence.decision, options);
   const rendered = options.prompts.map((p) => sequence.render(p, options.answerPrefix));
   const { results, inputTokens, reuse } = await onSharedStart(
     sequence,
@@ -198,6 +201,169 @@ export async function decideOn(
     usage: { inputTokens, outputTokens: 0 },
     ...(reuse ? { reuse } : {}),
   };
+}
+
+/**
+ * A decision model that reads a request in its own format and answers at a
+ * mask token, as llama-server's decision code reads it. ADR 01020.
+ */
+export interface DecisionModel {
+  /** One question's whole prompt, as tokens, ending at the mask the answer is read at. */
+  render(state: unknown, question: { instructions: string; criteria: Record<string, string> }): number[];
+  /** The token option `i` is read at, in option order. */
+  readonly labelTokens: number[];
+  /** The model's own temperature for a choice among `options` options. */
+  temperature(options: number): number;
+}
+
+type Tokenize = (text: string, specialTokens: boolean) => number[];
+
+/** The one `systemone` template shape Nemotron ships: a header and a footer around the content. */
+const SYSTEMONE_TEMPLATE =
+  /^\{%-\s*if decision_part != 'question'\s*-%\}\s*\{\{-\s*'((?:[^'\\]|\\.)*)'\s*-\}\}\s*\{%-\s*endif\s*-%\}\s*\{\{-\s*decision_content\s*-\}\}\s*\{%-\s*if decision_part != 'state'\s*-%\}\s*\{\{-\s*'((?:[^'\\]|\\.)*)'\s*-\}\}\s*\{%-\s*endif\s*-%\}\s*$/;
+
+const unescapeJinja = (s: string): string =>
+  s.replace(/\\(.)/g, (_, c: string) => ({ n: "\n", t: "\t", r: "\r" })[c] ?? c);
+
+/**
+ * Python's `json.dumps` with `", "` and `": "` separators and non-ASCII kept,
+ * which is how llama-server writes the request into Nemotron's prompt.
+ * ponytail: numbers are JavaScript's spelling, so a float Python would write
+ * as `1.0` or `1e+16` differs; send such numbers as strings if that matters.
+ */
+function pyJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(pyJson).join(", ")}]`;
+  if (value && typeof value === "object") {
+    const items = Object.entries(value).map(([k, v]) => `${JSON.stringify(k)}: ${pyJson(v)}`);
+    return `{${items.join(", ")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+const unreadable = (why: string): Error =>
+  new Error(`This Nemotron decision model cannot be read: ${why}.`);
+
+/**
+ * Nemotron 3.5 Decision's prompt and labels, read out of its GGUF metadata,
+ * or `undefined` for any other model. The layout is llama-server's
+ * `fill_task_nemotron` (llama.cpp 441c230): the template's header, then
+ * `{"state": …` as plain text, the state-end token, then
+ * `, "question": …, "options": […]}` as plain text, then the template's
+ * footer, which ends at the mask token.
+ */
+export function nemotronDecisionModel(
+  metadata: Record<string, unknown>,
+  tokenize: Tokenize,
+): DecisionModel | undefined {
+  const meta = metadata as {
+    general?: { architecture?: string };
+    tokenizer?: Record<string, unknown> & { ggml?: { mask_token_id?: number } };
+  } & Record<string, { decision?: Record<string, unknown> } | undefined>;
+  const arch = meta.general?.architecture;
+  const decision = arch ? meta[arch]?.decision : undefined;
+  if (decision?.["type"] !== "nvidia-nemotron-decision") return undefined;
+
+  const tokenizer = meta.tokenizer ?? {};
+  const template =
+    tokenizer["chat_template.systemone"] ??
+    (tokenizer["chat_template"] as Record<string, unknown> | undefined)?.["systemone"];
+  const match = typeof template === "string" ? SYSTEMONE_TEMPLATE.exec(template) : null;
+  if (!match) {
+    throw unreadable("its systemone template is not the shape this library reads");
+  }
+  const header = unescapeJinja(match[1]!);
+  const footer = unescapeJinja(match[2]!);
+  const mask = tokenizer.ggml?.mask_token_id;
+  if (mask == null) throw unreadable("it has no mask token");
+  const stateEnd = decision["state_end_token_id"] as number | undefined;
+
+  const labels = (decision["labels"] as string[] | undefined) ?? [];
+  const labelTokens = labels.map((label) => {
+    const tokens = tokenize(label, false);
+    if (tokens.length !== 1) {
+      throw unreadable(`its label "${label}" is not a single token`);
+    }
+    return tokens[0]!;
+  });
+
+  // Transformers removes its private marking characters from user input, and so does llama-server.
+  const plain = (text: string): number[] =>
+    tokenize(text.replace(/[\u{F0000}\u{F0001}]/gu, ""), false);
+
+  return {
+    labelTokens,
+    render(state, question) {
+      const criteria = Object.entries(question.criteria);
+      if (criteria.length > labels.length) {
+        throw new Error(
+          `This Nemotron decision model reads at most ${labels.length} options; ` +
+            `a question has ${criteria.length}.`,
+        );
+      }
+      const options = criteria.map(([label, meaning], i) => ({ code: labels[i], label, meaning }));
+      const prefix = `{"state": ${pyJson(state)}`;
+      const suffix = `, "question": ${pyJson(question.instructions)}, "options": ${pyJson(options)}}`;
+      // The request is plain text, so a special-token spelling in it stays text.
+      // ponytail: llama-server tokenizes such a spelling apart from its neighbours,
+      // which can split the surrounding text differently; only text naming one differs.
+      const tokens = [
+        ...tokenize(header, true),
+        ...(stateEnd == null ? plain(prefix + suffix) : [...plain(prefix), stateEnd, ...plain(suffix)]),
+        ...tokenize(footer, true),
+      ];
+      if (tokens.at(-1) !== mask || tokens.filter((t) => t === mask).length !== 1) {
+        throw unreadable("its prompt does not end at a single mask token");
+      }
+      return tokens;
+    },
+    temperature(n) {
+      const bucket = n <= 2 ? "2" : n <= 5 ? "3_5" : n <= 10 ? "6_10" : "11";
+      const choice = (decision["temperature"] as Record<string, unknown> | undefined)?.["choice"];
+      const t = typeof choice === "number" ? choice : (choice as Record<string, number> | undefined)?.[bucket];
+      return typeof t === "number" && t > 0 ? t : 1;
+    },
+  };
+}
+
+/**
+ * Answer a decision on a decision model. Its attention is bidirectional, so
+ * every token sees every other and nothing evaluated for one question is valid
+ * for the next: each question is evaluated whole, from an empty sequence, and
+ * its options are read at the mask with the model's temperature. Weights are
+ * keyed by the provider's labels, in option order, as for any other model.
+ */
+async function decideNatively(
+  session: WorkerSession,
+  sequence: DecideSequence,
+  model: DecisionModel,
+  options: LlamaDecideOptions,
+): Promise<LlamaDecideResult> {
+  if (!options.decision) {
+    throw new Error(
+      "This is a decision model: it answers the decision request itself, not lettered prompts.",
+    );
+  }
+  const start = sequence.inputTokens();
+  const weights: Record<string, number>[] = [];
+  for (const [i, question] of options.decision.questions.entries()) {
+    const tokens = model.render(options.decision.state, question);
+    if (session.contextSize != null && tokens.length > session.contextSize) {
+      throw new Error(
+        `This decision question needs ${tokens.length} tokens, more than the context of ` +
+          `${session.contextSize} tokens.`,
+      );
+    }
+    if (sequence.nextTokenIndex > 0) await sequence.erase(0, sequence.nextTokenIndex);
+    const next = await sequence.probe(tokens);
+    const labels = options.labels[i] ?? [];
+    const t = model.temperature(labels.length);
+    weights.push(
+      Object.fromEntries(
+        labels.map((label, j) => [label, (next.get(model.labelTokens[j]!) ?? 0) ** (1 / t)]),
+      ),
+    );
+  }
+  return { weights, usage: { inputTokens: sequence.inputTokens() - start, outputTokens: 0 } };
 }
 
 /**
@@ -538,6 +704,10 @@ async function nodeLlamaCppBackend(
 
     async loadModel(path) {
       const model = await llama.loadModel({ modelPath: path });
+      const decision = nemotronDecisionModel(
+        model.fileInfo.metadata as unknown as Record<string, unknown>,
+        (text, special) => model.tokenize(text, special),
+      );
       // Resolving the chat template took about 120 ms a session on Qwen3.5,
       // and it is the model's, so it is resolved once.
       let chatWrapper: ChatWrapper | undefined;
@@ -546,8 +716,12 @@ async function nodeLlamaCppBackend(
         countTokens: (texts) => texts.map((text) => model.tokenize(text).length),
         async createContext(contextSize) {
           // Always an explicit size. Left out, node-llama-cpp sizes the context
-          // to free memory, which is the bug ADR 01011 records.
-          const context = await model.createContext({ contextSize });
+          // to free memory, which is the bug ADR 01011 records. A decision
+          // model's bidirectional attention needs a question in one batch.
+          const context = await model.createContext({
+            contextSize,
+            ...(decision ? { batchSize: contextSize } : {}),
+          });
           const sequence = context.getSequence();
           return {
             contextSize: context.contextSize,
@@ -566,6 +740,7 @@ async function nodeLlamaCppBackend(
               return {
                 contextSize: context.contextSize,
                 sequence: {
+                  ...(decision ? { decision } : {}),
                   get needsCheckpoints() {
                     return sequence.needsCheckpoints;
                   },
@@ -585,6 +760,9 @@ async function nodeLlamaCppBackend(
                   },
                   detokenize: (tokens) => model.detokenize(tokens as Token[]),
                   async *generate(tokens, generateOptions) {
+                    if (decision) {
+                      throw new Error("This is a decision model; it cannot write text. Call decide() on it.");
+                    }
                     // One grammar per schema object: every item of a request
                     // shares it, and each gets an evaluation state of its own.
                     let grammar = grammars.get(generateOptions.schema);
@@ -626,6 +804,11 @@ async function nodeLlamaCppBackend(
                   },
                 },
                 async prompt(text, promptOptions) {
+                  if (decision) {
+                    throw new Error(
+                      "This is a decision model; it cannot write text. Call decide() on it.",
+                    );
+                  }
                   const grammar = await jsonGrammar(promptOptions.schema);
                   const before = sequence.tokenMeter.getState();
                   const result = await session.promptWithMeta(text, {

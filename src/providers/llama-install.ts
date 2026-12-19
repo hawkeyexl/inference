@@ -29,8 +29,8 @@ import { InferenceError } from "../types.js";
 import { realExec } from "../exec.js";
 import type { ExecFn } from "./types.js";
 
-/** Pinned to the peer range: below 3.19.0 nothing in the catalog loads. */
-const PACKAGE_SPEC = "node-llama-cpp@^3.19.0";
+/** Pinned to the peer range: 3.22.4 is the release the whole catalog, Nemotron included, was verified on. */
+const PACKAGE_SPEC = "node-llama-cpp@^3.22.4";
 
 /**
  * The shim doubles as the readiness marker — it is written only after npm

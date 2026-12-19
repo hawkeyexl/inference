@@ -57,5 +57,9 @@ jobs:
       # examples/*.mjs resolve "@hawkeyexl/inference" to dist/index.js by self-reference.
       - run: npm run build
 
+      # v2 of the action, because v1 installs doc-detective@latest and then reads its
+      # stdout as a results path. Doc Detective 5 (2026-11-13) writes the summary there
+      # instead, so v1 failed after every test had passed. v2 runs Doc Detective 5 and
+      # fails the job when a test fails, which v1 did not.
       - name: Run documentation tests
-        uses: doc-detective/github-action@a2a4f5ceb1abfa55d567e4f6766223082ece2c18 # v1
+        uses: doc-detective/github-action@7936a6079902ab2f3609c61351957522f6833f6c # v2.8.0
