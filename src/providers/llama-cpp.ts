@@ -74,6 +74,11 @@ export interface LlamaDecideOptions {
   answerPrefix: string;
   /** Per prompt, the labels whose next-token probability is read. */
   labels: string[][];
+  /**
+   * The request itself, one question per prompt, for a decision model that
+   * reads it in its own format instead of the prompts (ADR 01020).
+   */
+  decision?: { state: DecideRequest["state"]; questions: DecideQuestion[] };
 }
 
 /**
@@ -606,6 +611,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
         prompts,
         answerPrefix: DECIDE_ANSWER_PREFIX,
         labels: questions.map(([, question]) => lettersFor(question)),
+        decision: { state: req.state, questions: questions.map(([, question]) => question) },
       });
       const answers = Object.fromEntries(
         questions.map(([id, question], i) => {

@@ -223,6 +223,43 @@ Decision returns a probability for each option and generates no text.
 **Fix:** check `canDecide(provider)` and call `decide()`, or choose another provider for
 `completeJSON`.
 
+### `This is a decision model; it cannot write text. Call decide() on it.`
+
+`completeJSON` or `completeJSONShared` was called on a `llama-cpp` provider whose model is a
+decision model, such as `nemotron-3.5-decision-8b`. It scores options and generates no text.
+
+**Fix:** call `decide()` on it, or choose a text model for `completeJSON`.
+
+### `This is a decision model: it answers the decision request itself, not lettered prompts.`
+
+A local decision model was handed lettered decision prompts without the request they came from.
+The `llama-cpp` provider always sends both, so this means a custom `LlamaRuntime` dropped the
+`decision` field of the options it was given.
+
+**Fix:** pass `LlamaDecideOptions.decision` through to the session unchanged.
+
+### `This Nemotron decision model cannot be read: <REASON>.`
+
+The GGUF says it is a Nemotron decision model, but its metadata is not what the library reads to
+build the prompt: the `systemone` template has another shape, there is no mask token, a label is
+more than one token, or the prompt does not end at a single mask.
+
+**Fix:** use a GGUF converted by llama.cpp's own converter (441c230 or later), such as the
+catalog's `nemotron-3.5-decision-8b`, or serve the model and use the `decision` provider.
+
+### `This Nemotron decision model reads at most <N> options; a question has <M>.`
+
+A question had more options than the model has labels.
+
+**Fix:** split the question, or give it fewer options.
+
+### `This decision question needs <N> tokens, more than the context of <M> tokens.`
+
+One question's whole prompt, state included, does not fit the context. A decision model reads the
+whole prompt at once, so nothing can be shifted out of it.
+
+**Fix:** shorten the state, or raise `llamaCpp.contextSize`.
+
 ### `No decision server answered at <URL> (<CAUSE>).`
 
 ```text

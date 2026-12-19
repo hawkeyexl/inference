@@ -41,7 +41,9 @@ describe("LLAMA_MODELS catalog", () => {
   it("records a size and a license for every entry", () => {
     for (const [alias, entry] of Object.entries(LLAMA_MODELS)) {
       expect(entry.sizeBytes, alias).toBeGreaterThan(0);
-      expect(entry.license, alias).toBe("Apache-2.0");
+      expect(entry.license, alias).toMatch(/\S/);
+      // What `auto` can pick is Apache-2.0; another license is chosen by name.
+      if (entry.tier) expect(entry.license, alias).toBe("Apache-2.0");
     }
   });
 
@@ -86,6 +88,17 @@ describe("LLAMA_MODELS catalog", () => {
     expect(entry?.sizeBytes).toBe(36_239_364_384);
     // Untiered: a 36 GB model is not a tier until it has been measured on
     // this library's task (ADR 01009), and `auto` must never pick it.
+    expect(entry?.tier).toBeUndefined();
+  });
+
+  it("carries Nemotron 3.5 Decision by name, untiered, as a decision-only model", () => {
+    const entry = LLAMA_MODELS["nemotron-3.5-decision-8b"];
+    expect(entry?.uri).toBe(
+      "hf:dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF/NVIDIA-Nemotron-3.5-Decision-8B-Q4_K_M.gguf",
+    );
+    expect(entry?.sizeBytes).toBe(5_198_393_216);
+    expect(entry?.license).toBe("OpenMDW-1.1");
+    // It cannot write text, so `auto` must never pick it for completeJSON.
     expect(entry?.tier).toBeUndefined();
   });
 

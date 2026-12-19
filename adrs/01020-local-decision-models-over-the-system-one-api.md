@@ -147,9 +147,59 @@ as ADR 01015 already noted for `jev`.
 - Good, because it reuses the worker, the downloads and the catalog.
 - Bad, because the answer would be wrong, not just approximate. Nemotron is bidirectional and is
   read at a mask token over its own labels and template stored in the GGUF; reading the next token
-  after `Answer:` under causal attention is not how it was trained.
-- Bad, because node-llama-cpp exposes neither non-causal attention nor llama-server's decision code,
-  and the newest release, 3.22.4, bundles a llama.cpp from 2026-11-13, before Nemotron support.
+  after `Answer:` is not how it was trained.
+
+### Load the GGUF in the `llama-cpp` provider, reading it as llama-server does (chosen as well)
+
+- Good, because it needs no server, no key and no process, the same as every other local model.
+- Good, because it reuses the worker, the downloads and the catalog.
+- Bad, because the prompt layout is ported from llama-server, so a change there must be ported too.
+
+## Amendment, 2026-12-19: Nemotron in-process, in the `llama-cpp` provider
+
+The rejection above assumed node-llama-cpp could not run Nemotron. Checked against the code, it
+can:
+
+- llama.cpp's Nemotron change (441c230) touched only the converter, `common` and llama-server. The
+  core library already loads `mistral3`, and the converter writes `mistral3.attention.causal =
+  false` into the GGUF, which the core library honours. Measured on node-llama-cpp 3.22.4's prebuilt
+  binaries (llama.cpp `v1.0.0`, Vulkan): the distribution at position 3 of a sequence changes when
+  only later tokens change, which causal attention cannot do.
+- What llama-server adds is the prompt and the read, and both come from the GGUF:
+  `mistral3.decision.type` (`nvidia-nemotron-decision`), `labels`, `state_end_token_id`,
+  `temperature.*`, the tokenizer's `mask_token_id`, and the `systemone` template.
+
+So the `llama-cpp` provider now runs Nemotron itself:
+
+- `nemotronDecisionModel` in `llama-worker.ts` reads that metadata when a model loads. Any other
+  model reads as `undefined` and decides as before.
+- A question is laid out as `fill_task_nemotron` lays it out: the template's header, `{"state": …`
+  as plain text, the state-end token, `, "question": …, "options": [{"code", "label",
+  "meaning"}…]}` as plain text, and the template's footer, which ends at the mask. The JSON is
+  Python's `json.dumps` spelling. The request is tokenized without special tokens, so a
+  special-token spelling in it stays text. The template is matched against the one shape Nemotron
+  ships, a header and a footer around the content; another shape is refused, never guessed at.
+- Each question is evaluated whole, in one batch, from an empty sequence: under bidirectional
+  attention nothing one question evaluated is valid for the next, so ADR 01016's shared start does
+  not apply. The context's batch size is its size. A question longer than the context is refused
+  rather than shifted.
+- The options' probabilities are read at the mask over the whole vocabulary, raised to `1 / T` for
+  the model's temperature for that option count, and normalized by `normalizeDecision`. That is
+  llama-server's softmax over the label logits at temperature `T`.
+- `prompt()` on a decision model throws: it cannot write text.
+- The catalog gains `nemotron-3.5-decision-8b`, untiered: NVIDIA publishes no GGUF, so it pins the
+  most-downloaded community conversion, `dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF` at Q4_K_M
+  (5,198,393,216 bytes, OpenMDW-1.1). The tier invariant narrows accordingly: every entry records a
+  license, and what `auto` can pick is Apache-2.0.
+- node-llama-cpp's development pin rises from 3.19.1 to 3.22.4, the release measured. 3.19.1 was
+  not tried with Nemotron.
+
+The `decision` provider stays, for a model already served by Ollama, vLLM, SGLang or llama-server.
+
+Confirmation: `test/unit/nemotron-decision.test.ts` pins the layout, plain-text request, labels,
+option cap, template refusal, temperature buckets, a fresh sequence per question, and the context
+refusal. `test/integration/live-decision.test.ts`, gated on `INFERENCE_LIVE_LLAMA_DECISION`, loads
+the real GGUF in-process and asks the same two clear questions, plus one with its options reversed.
 
 ### Run `llama-server` from the library
 

@@ -312,7 +312,9 @@ cache key naming it does not pin the weights. Pass a pinned name such as `jev-1.
 `decision` reaches a decision model you run yourself, over the same System One API `jev` uses.
 NVIDIA Nemotron 3.5 Decision is the default: an open 8B model that returns a probability for each
 option and generates no text. Every runtime NVIDIA lists for it answers `POST /v1/systemone` with
-this request shape, so the provider is the same whichever one you start.
+this request shape, so the provider is the same whichever one you start. To run Nemotron without
+a server, use `new LlamaCppProvider("nemotron-3.5-decision-8b")`; see
+[local models](/inference/reference/local-models/).
 
 ```ts
 const provider = makeProvider({ provider: "decision" });   // Ollama on 127.0.0.1:11434

@@ -35,9 +35,11 @@ interface LlamaModelEntry {
 | `gemma-4-12b` | 6.72 GB | — | Apache-2.0 |
 | `gemma-4-26b-a4b` | 14.25 GB | — | Apache-2.0 |
 | `qwen4-35b-a3b` | 36.24 GB | — | Apache-2.0 |
+| `nemotron-3.5-decision-8b` | 5.20 GB | — | OpenMDW-1.1 |
 | `gemma-4-e2b-q2` | 2.19 GB | — | Apache-2.0 |
 
-All entries are unsloth GGUF builds, ungated. Each is deep-frozen.
+All entries are ungated GGUF builds: unsloth's, except `nemotron-3.5-decision-8b`, which is a
+community conversion because NVIDIA publishes no GGUF. Each is deep-frozen.
 
 The untiered Gemma entries backed the three tiers until [ADR 01009](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01009-retier-the-local-model-catalog-by-measurement.md)
 retiered the catalog on measured results. They still resolve by name, so an existing pin keeps
@@ -55,10 +57,14 @@ measured on this library's task. It needs a node-llama-cpp whose bundled llama.c
 `qwen4exp` architecture of the released checkpoint; see
 [ADR 01021](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01021-add-qwen4-to-the-local-catalog-untiered.md).
 
-A decision model such as NVIDIA Nemotron 3.5 Decision is not in this catalog. It reads its input
-with bidirectional attention and scores options at a mask token, which this provider's
-letter-probability decisions cannot do. Run it on a server and use the
-[`decision` provider](/inference/reference/providers/#local-decision-servers).
+`nemotron-3.5-decision-8b` is NVIDIA Nemotron 3.5 Decision, a decision model: `decide()` runs it
+in-process, with no server, and `completeJSON` on it throws, because it cannot write text. It reads
+its input with bidirectional attention and scores options at a mask token, so the provider builds
+the prompt its GGUF describes and evaluates each question whole, instead of the lettered prompt it
+uses for other models. Any GGUF that declares itself a Nemotron decision model is read the same way.
+It is untiered, so `auto` never picks it. A model you already serve is reached with the
+[`decision` provider](/inference/reference/providers/#local-decision-servers) instead; see
+[ADR 01020](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01020-local-decision-models-over-the-system-one-api.md).
 
 The catalog is a **vetted default set, not a whitelist gate** — any Hugging Face GGUF reference or
 local `.gguf` path also works.

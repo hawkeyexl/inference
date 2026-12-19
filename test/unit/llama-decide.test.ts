@@ -120,6 +120,15 @@ describe("LlamaCppProvider decisions", () => {
     expect(recorded.disposed).toBe(1);
   });
 
+  it("hands the request itself over too, for a decision model that reads its own format", async () => {
+    const { runtime: r, recorded } = runtime();
+    await new LlamaCppProvider("qwen3.5-4b", { runtime: r }).decide(REQUEST);
+    expect(recorded.decides[0]!.decision).toEqual({
+      state: REQUEST.state,
+      questions: Object.values(REQUEST.questions),
+    });
+  });
+
   it("renders an object or array state as indented JSON", async () => {
     const { runtime: r, recorded } = runtime();
     const provider = new LlamaCppProvider("qwen3.5-4b", { runtime: r });
