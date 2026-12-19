@@ -10,6 +10,12 @@
  *
  * Point it at llama-server, vLLM or SGLang instead by changing the URL, and set
  * INFERENCE_LIVE_DECISION_MODEL to the model name that server expects.
+ * llama-server needs a build from 2026-12-11 (#33620) or later:
+ *
+ *   llama-server -m NVIDIA-Nemotron-3.5-Decision-8B-Q4_K_M.gguf --port 8080
+ *   INFERENCE_LIVE_DECISION=http://127.0.0.1:8080 \
+ *   INFERENCE_LIVE_DECISION_MODEL=nemotron-3.5-decision-8b \
+ *     npx vitest run test/integration/live-decision.test.ts
  */
 import { afterAll, describe, expect, it } from "vitest";
 import {

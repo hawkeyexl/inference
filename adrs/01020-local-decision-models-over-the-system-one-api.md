@@ -201,6 +201,10 @@ Confirmation: `test/unit/nemotron-decision.test.ts` pins the layout, plain-text 
 option cap, template refusal, temperature buckets, a fresh sequence per question, and the context
 refusal. `test/integration/live-decision.test.ts`, gated on `INFERENCE_LIVE_LLAMA_DECISION`, loads
 the real GGUF in-process and asks the same two clear questions, plus one with its options reversed.
+Its `INFERENCE_LIVE_DECISION` half passed against llama-server b13512 serving the same GGUF: both
+paths gave `urgent` yes at 0.998 and `greeting` no at 0.9987, within 0.0001 of each other, so the
+in-process reading matches llama.cpp's own. A llama-server from before #33620 (2026-12-11) refuses
+the GGUF with `unsupported decision model type: nvidia-nemotron-decision`.
 
 ### Run `llama-server` from the library
 
