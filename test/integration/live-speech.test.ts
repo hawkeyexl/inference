@@ -20,6 +20,23 @@ live("speech, live", () => {
     expect(r.guessed.map((g) => g.word)).toEqual(["Grafana"]);
   }, 600_000);
 
+  it("leaves the event loop free while Kokoro generates", async () => {
+    await synthesize({ text: "Warm up." });
+    let last = Date.now();
+    let worst = 0;
+    const timer = setInterval(() => {
+      worst = Math.max(worst, Date.now() - last);
+      last = Date.now();
+    }, 20);
+    try {
+      await synthesize({ text: "Open the page, then click the button and run the detective in the terminal." });
+    } finally {
+      clearInterval(timer);
+      worst = Math.max(worst, Date.now() - last);
+    }
+    expect(worst).toBeLessThan(500);
+  }, 600_000);
+
   it("speaks with the int8 model too", async () => {
     const r = await synthesize({ text: "Click New project.", quality: "int8" });
     expect(r.samples.length / r.sampleRate).toBeGreaterThan(0.8);

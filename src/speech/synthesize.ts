@@ -165,7 +165,10 @@ export function defaultSpeechRuntime(): SpeechRuntime {
 
 function realRuntime(): SpeechRuntime {
   let dicts: Promise<Dictionaries> | undefined;
-  const engines = new Map<SpeechQuality, Promise<{ generate: (o: unknown) => { samples: Float32Array; sampleRate: number } }>>();
+  const engines = new Map<SpeechQuality, Promise<KokoroTts>>();
+  // One generation at a time per process: the native handle isn't documented
+  // as safe to share between concurrent worker-thread calls.
+  let queue: Promise<unknown> = Promise.resolve();
   let g2p: Promise<(word: string) => Promise<string>> | undefined;
 
   return {
@@ -193,17 +196,27 @@ function realRuntime(): SpeechRuntime {
       }
       const tts = await engine;
       const phonemeCodepoints = sentences.map((s) => [...s].map((c) => c.codePointAt(0)!));
-      const out = tts.generate({ text: "", sid, speed, generationConfig: { sid, speed, phonemeCodepoints } });
+      // generateAsync runs off the main thread; generate() would stall the
+      // consumer's event loop for the whole clip.
+      const run = queue.then(() =>
+        tts.generateAsync({ text: "", sid, speed, generationConfig: { sid, speed, phonemeCodepoints } }),
+      );
+      queue = run.catch(() => undefined);
+      const out = await run;
       return { samples: out.samples, sampleRate: out.sampleRate };
     },
   };
 }
 
-async function loadKokoro(quality: SpeechQuality) {
+type KokoroTts = {
+  generateAsync: (o: unknown) => Promise<{ samples: Float32Array; sampleRate: number }>;
+};
+
+async function loadKokoro(quality: SpeechQuality): Promise<KokoroTts> {
   const model = quality === "int8" ? SPEECH_FILES.kokoroInt8Model : SPEECH_FILES.kokoroModel;
   const [modelPath, voices, tokens] = await ensureSpeechFiles([model, SPEECH_FILES.kokoroVoices, SPEECH_FILES.kokoroTokens]);
   const mod = (await importSpeechPackage(SHERPA)) as { default?: Record<string, unknown> } & Record<string, unknown>;
-  const sherpa = (mod.default ?? mod) as { OfflineTts: new (config: unknown) => { generate: (o: unknown) => { samples: Float32Array; sampleRate: number } } };
+  const sherpa = (mod.default ?? mod) as { OfflineTts: new (config: unknown) => KokoroTts };
   return new sherpa.OfflineTts({
     model: { kokoro: { model: modelPath, voices, tokens }, numThreads: 4, provider: "cpu" },
     maxNumSentences: 1,
