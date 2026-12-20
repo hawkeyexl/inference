@@ -34,3 +34,4 @@ of [CLAUDE.md](../CLAUDE.md) for when one is required and what it must contain.
 | [01020](01020-local-decision-models-over-the-system-one-api.md) | Reach local decision models such as Nemotron 3.5 Decision over the System One API, with a `decision` provider |
 | [01021](01021-synthesize-speech-locally-with-kokoro.md) | Synthesize English speech locally with Kokoro, phonemized by Misaki dictionaries and a ByT5 fallback, with no GPL code |
 | [01023](01023-run-the-decision-provider-in-process-by-default.md) | Run the `decision` provider in process by default, on decision models only, with Nemotron 3.5 Decision as its default model |
+| [01024](01024-make-finecat-the-default-decision-model.md) | Make FineCat NLI v2 L the `decision` provider's default (`fast`: -m), read through node-llama-cpp's public embedding API with rank pooling; Nemotron by name |

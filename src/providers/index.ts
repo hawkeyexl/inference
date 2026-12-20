@@ -20,6 +20,7 @@ import {
   DEFAULT_DECISION_MODEL,
   LLAMA_MODELS,
   aliasForTier,
+  resolveDecisionModel,
   defaultLlamaModelsDirectory,
   isLlamaSelector,
   isModelDownloaded,
@@ -159,7 +160,12 @@ export function resolveProviderIdentity(spec: ProviderSpec): ProviderIdentity {
         `(${Object.keys(DEFAULT_MODELS).join(", ")}).`,
     );
   }
-  const model = spec.model ?? defaultModelFor(spec.provider, spec);
+  const named = spec.model ?? defaultModelFor(spec.provider, spec);
+  // In process, `fast` names FineCat M; the identity names the concrete model.
+  const model =
+    spec.provider === "decision" && decisionServerUrl(spec) === undefined
+      ? resolveDecisionModel(named)
+      : named;
   if (spec.provider === "llama-cpp" && isLlamaSelector(model)) {
     throw new InferenceError(
       `llama-cpp model "${model}" is a selector and cannot be resolved ` +

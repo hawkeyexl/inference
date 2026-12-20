@@ -97,8 +97,30 @@ export interface LlamaModelEntry {
  * `tierForBudget` process-wide, and a write to `uri` defeats the pinned-blob
  * invariant the whole catalog exists to hold (ADR 01003).
  */
-/** The decision provider's model when it runs in process (ADR 01023). */
-export const DEFAULT_DECISION_MODEL = "nemotron-3.5-decision-8b";
+/**
+ * The decision provider's model when it runs in process: FineCat NLI v2 L, an
+ * NLI classifier (ADR 01024, superseding ADR 01023's Nemotron default).
+ */
+export const DEFAULT_DECISION_MODEL = "finecat-nli-v2-l";
+
+/** The decision provider's `fast` model in process: FineCat NLI v2 M (ADR 01024). */
+export const FAST_DECISION_MODEL = "finecat-nli-v2-m";
+
+/** Nemotron 3.5 Decision, still served in process by name (ADR 01020). */
+export const NEMOTRON_LOCAL_DECISION_MODEL = "nemotron-3.5-decision-8b";
+
+/** Decision-model selectors, resolved without a hardware probe. */
+const DECISION_SELECTORS: Readonly<Record<string, string>> = Object.freeze({
+  fast: FAST_DECISION_MODEL,
+});
+
+/**
+ * The concrete model behind an in-process decision model name: `fast` is
+ * FineCat M; anything else is itself. ADR 01024.
+ */
+export function resolveDecisionModel(model: string): string {
+  return DECISION_SELECTORS[model] ?? model;
+}
 
 export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
   deepFreezeEntries({
@@ -166,6 +188,29 @@ export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
         "NVIDIA Nemotron 3.5 Decision 8B, for decide() only: it scores options at a " +
         "mask token with bidirectional attention and cannot write text, so it is never " +
         "a tier. Runs in-process, no server needed (ADR 01020).",
+    },
+    // FineCat publishes safetensors only. These are llama.cpp conversions at
+    // Q8_0, the quantization the Doc Detective screen measured (2026-12-20).
+    // Sizes are the Q8_0 files converted and checked on 2026-12-20 (llama.cpp
+    // v1.0.0), to be published under the doc-detective Hugging Face account.
+    // ponytail: that account and these repos don't exist yet; confirm the URI
+    // and sizeBytes against the Hugging Face API once they do (ADR 01024).
+    "finecat-nli-v2-l": {
+      uri: "hf:doc-detective/finecat-nli-v2-l-GGUF/finecat-nli-v2-l-Q8_0.gguf",
+      sizeBytes: 422_531_296,
+      license: "Apache-2.0",
+      notes:
+        "FineCat NLI v2 L (ModernBERT-large), an NLI classifier, for decide() only: it scores " +
+        "entailment, neutral and contradiction and cannot write text, so it is never a tier. " +
+        "The decision provider's default: 72% on ANLI round 3, about 49 ms a pair on a CPU.",
+    },
+    "finecat-nli-v2-m": {
+      uri: "hf:doc-detective/finecat-nli-v2-m-GGUF/finecat-nli-v2-m-Q8_0.gguf",
+      sizeBytes: 160_842_048,
+      license: "Apache-2.0",
+      notes:
+        "FineCat NLI v2 M (Ettin encoder), an NLI classifier, for decide() only. The decision " +
+        "provider's `fast` model: 66% on ANLI round 3, about 14 ms a pair on a CPU.",
     },
     "gemma-4-e2b-q2": {
       uri: "hf:unsloth/gemma-4-E2B-it-qat-GGUF/gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf",

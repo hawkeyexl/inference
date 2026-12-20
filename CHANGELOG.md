@@ -1,3 +1,17 @@
+# [0.9.0-finecat-decision.2](https://github.com/hawkeyexl/inference/compare/v0.9.0-finecat-decision.1...v0.9.0-finecat-decision.2) (2026-12-20)
+
+
+### Features
+
+* **decision:** point FineCat at the doc-detective Hugging Face account ([63e89db](https://github.com/hawkeyexl/inference/commit/63e89db71428227eb6d962ab1ceb799a33c9c49d))
+
+# [0.9.0-finecat-decision.1](https://github.com/hawkeyexl/inference/compare/v0.8.0...v0.9.0-finecat-decision.1) (2026-12-20)
+
+
+### Features
+
+* **decision:** make FineCat NLI v2 L the default decision model ([a09c4fe](https://github.com/hawkeyexl/inference/commit/a09c4fe49cf1e6e94c5e8b71c48fc19f4966b7ce))
+
 # [0.8.0](https://github.com/hawkeyexl/inference/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 

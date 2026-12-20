@@ -36,6 +36,16 @@ import type { InferenceProvider } from "../../src/index.js";
  *     npx vitest run test/integration/live-decision.test.ts
  */
 
+/*
+ * An NLI classifier in process (ADR 01024): FineCat by catalog alias, an hf:
+ * URI or a .gguf path. The first run downloads it (161 MB for -m, 423 MB for -l).
+ *
+ *   INFERENCE_LIVE_NLI_DECISION=finecat-nli-v2-m \
+ *     npx vitest run test/integration/live-decision.test.ts
+ */
+const nliModel = process.env["INFERENCE_LIVE_NLI_DECISION"];
+const liveNli = nliModel ? describe : describe.skip;
+
 const baseUrl = process.env["INFERENCE_LIVE_DECISION"];
 const live = baseUrl ? describe : describe.skip;
 const localModel = process.env["INFERENCE_LIVE_LLAMA_DECISION"];
@@ -73,6 +83,47 @@ liveLocal("live in-process decision model", () => {
       },
     });
     expect(res.answers["greeting"]?.choice).toBe("no");
+  }, 600_000);
+});
+
+liveNli("live in-process NLI classifier", () => {
+  afterAll(() => disposeLlamaModels());
+
+  it("tells a claim the text makes from one it contradicts or never makes", async () => {
+    const provider = makeProvider({ provider: "decision", model: nliModel! });
+    if (!canDecide(provider)) throw new Error("decision must decide");
+    const nli = { entails: "The text says this.", contradicts: "The text says the opposite.", neutral: "The text doesn't say." };
+    const res = await provider.decide({
+      state: "To install the CLI, run `npm install -g doc-detective`. It needs Node.js 20 or later.",
+      questions: {
+        install: { type: "choice", instructions: "The text tells the user how to install the CLI.", criteria: nli },
+        node: { type: "choice", instructions: "The CLI runs on Node.js 16.", criteria: nli },
+        price: { type: "choice", instructions: "The CLI costs $20 a month.", criteria: nli },
+      },
+    });
+    expect(res.answers["install"]?.choice).toBe("entails");
+    expect(res.answers["node"]?.choice).not.toBe("entails");
+    expect(res.answers["price"]?.choice).not.toBe("entails");
+    for (const answer of Object.values(res.answers)) {
+      const sum = Object.values(answer.probabilities).reduce((a, b) => a + b, 0);
+      expect(sum).toBeCloseTo(1, 6);
+    }
+  }, 600_000);
+
+  it("picks among options written as statements, zero-shot", async () => {
+    const provider = makeProvider({ provider: "decision", model: nliModel! });
+    if (!canDecide(provider)) throw new Error("decision must decide");
+    const res = await provider.decide({
+      state: "Since 09:12 every checkout on our store returns a 500 error. Customers can't pay.",
+      questions: {
+        topic: {
+          type: "choice",
+          instructions: "What is the ticket about?",
+          criteria: { outage: "Payments are failing.", feature: "A customer wants a new feature." },
+        },
+      },
+    });
+    expect(res.answers["topic"]?.choice).toBe("outage");
   }, 600_000);
 });
 

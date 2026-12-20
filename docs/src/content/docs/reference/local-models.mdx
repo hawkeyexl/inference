@@ -35,10 +35,13 @@ interface LlamaModelEntry {
 | `gemma-4-12b` | 6.72 GB | — | Apache-2.0 |
 | `gemma-4-26b-a4b` | 14.25 GB | — | Apache-2.0 |
 | `nemotron-3.5-decision-8b` | 5.20 GB | — | OpenMDW-1.1 |
+| `finecat-nli-v2-l` | 0.42 GB | — | Apache-2.0 |
+| `finecat-nli-v2-m` | 0.16 GB | — | Apache-2.0 |
 | `gemma-4-e2b-q2` | 2.19 GB | — | Apache-2.0 |
 
 All entries are ungated GGUF builds: unsloth's, except `nemotron-3.5-decision-8b`, which is a
-community conversion because NVIDIA publishes no GGUF. Each is deep-frozen.
+community conversion because NVIDIA publishes no GGUF, and the FineCat entries, converted with
+llama.cpp's converter at Q8_0 because FineCat publishes safetensors only. Each is deep-frozen.
 
 The untiered Gemma entries backed the three tiers until [ADR 01009](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01009-retier-the-local-model-catalog-by-measurement.md)
 retiered the catalog on measured results. They still resolve by name, so an existing pin keeps
@@ -55,8 +58,16 @@ the prompt its GGUF describes and evaluates each question whole, instead of the 
 uses for other models. Any GGUF that declares itself a Nemotron decision model is read the same way.
 It is untiered, so `auto` never picks it. It is the
 [`decision` provider](/inference/reference/providers/#local-decision-servers)'s default model when
-that provider has no `baseUrl`; with one, the provider reaches a model you already serve. See
+that provider has no `baseUrl` and is named, `nemotron-3.5-decision-8b`; with a `baseUrl`, the
+provider reaches a model you already serve. See
 [ADR 01020](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01020-local-decision-models-over-the-system-one-api.md).
+
+`finecat-nli-v2-l` and `finecat-nli-v2-m` are FineCat NLI v2 classifiers: cross-encoders that score
+a premise and a hypothesis as entailment, neutral or contradiction. `finecat-nli-v2-l` is the
+`decision` provider's default, and `finecat-nli-v2-m` its `fast` model. Any GGUF whose classifier
+labels are NLI labels is read the same way: loaded with rank pooling, through node-llama-cpp's
+embedding context, which returns each label's score. They cannot write text, and they are untiered.
+See [ADR 01024](https://github.com/hawkeyexl/inference/blob/main/adrs/01024-make-finecat-the-default-decision-model.md).
 
 The catalog is a **vetted default set, not a whitelist gate** — any Hugging Face GGUF reference or
 local `.gguf` path also works.

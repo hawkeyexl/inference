@@ -55,7 +55,18 @@ export interface WorkerSession {
   prompt(text: string, options: LlamaPromptOptions): Promise<LlamaPromptResult>;
   /** The session's context sequence, which `decideOn` drives. */
   readonly sequence?: DecideSequence;
+  /** Present instead of `sequence` when the model is an NLI classifier (ADR 01024). */
+  readonly nli?: NliSession;
   dispose(): Promise<void>;
+}
+
+/**
+ * An NLI classifier's session: one premise and one hypothesis in, the
+ * classifier's raw outputs out, in the model's label order. ADR 01024.
+ */
+export interface NliSession {
+  readonly classifier: NliClassifier;
+  classify(premise: string, hypothesis: string): Promise<{ logits: number[]; inputTokens: number }>;
 }
 
 /**
@@ -167,12 +178,13 @@ export async function decideOn(
   session: WorkerSession,
   options: LlamaDecideOptions,
 ): Promise<LlamaDecideResult> {
+  if (session.nli) return decideByNli(session.nli, options);
   const sequence = sequenceOf(session);
   if (sequence.decision) return decideNatively(session, sequence, sequence.decision, options);
   if (options.decisionOnly) {
     throw new Error(
       "This model is not a decision model, so the decision provider will not ask it. " +
-        "Name a decision model, such as nemotron-3.5-decision-8b.",
+        "Name a decision model, such as finecat-nli-v2-l or nemotron-3.5-decision-8b.",
     );
   }
   const rendered = options.prompts.map((p) => sequence.render(p, options.answerPrefix));
@@ -207,6 +219,125 @@ export async function decideOn(
     usage: { inputTokens, outputTokens: 0 },
     ...(reuse ? { reuse } : {}),
   };
+}
+
+/**
+ * An NLI classifier read out of its GGUF: a cross-encoder (FineCat,
+ * ModernBERT-NLI and the like) whose classifier head scores a premise and a
+ * hypothesis as entailment, neutral or contradiction. ADR 01024.
+ */
+export interface NliClassifier {
+  /** The GGUF's architecture name, which keys the pooling override. */
+  readonly architecture: string;
+  /** The classifier's labels, in output order. */
+  readonly labels: readonly string[];
+  readonly entailment: number;
+  readonly contradiction: number;
+  /** Absent for a two-way classifier. */
+  readonly neutral?: number;
+}
+
+const NLI_LABELS = {
+  entailment: ["entailment", "entails", "entail", "entailed"],
+  neutral: ["neutral"],
+  contradiction: ["contradiction", "contradicts", "contradict", "contradicted"],
+} as const;
+type NliLabel = keyof typeof NLI_LABELS;
+
+function nliLabelOf(name: string): NliLabel | undefined {
+  const lower = name.trim().toLowerCase();
+  for (const [label, aliases] of Object.entries(NLI_LABELS) as [NliLabel, readonly string[]][]) {
+    if (aliases.includes(lower)) return label;
+  }
+  return undefined;
+}
+
+/**
+ * The NLI classifier a GGUF holds, from its classifier labels, or `undefined`
+ * for any other model. A classifier counts when its labels include an
+ * entailment and a contradiction label and nothing that isn't an NLI label.
+ */
+export function nliClassifier(metadata: Record<string, unknown>): NliClassifier | undefined {
+  const general = metadata["general"] as { architecture?: unknown } | undefined;
+  const architecture = typeof general?.architecture === "string" ? general.architecture : undefined;
+  if (!architecture) return undefined;
+  const arch = metadata[architecture] as { classifier?: { output_labels?: unknown } } | undefined;
+  const labels = arch?.classifier?.output_labels;
+  if (!Array.isArray(labels) || !labels.every((l) => typeof l === "string")) return undefined;
+  const index: Partial<Record<NliLabel, number>> = {};
+  for (const [i, name] of (labels as string[]).entries()) {
+    const label = nliLabelOf(name);
+    if (!label || index[label] !== undefined) return undefined;
+    index[label] = i;
+  }
+  if (index.entailment === undefined || index.contradiction === undefined) return undefined;
+  return {
+    architecture,
+    labels: labels as string[],
+    entailment: index.entailment,
+    contradiction: index.contradiction,
+    ...(index.neutral !== undefined ? { neutral: index.neutral } : {}),
+  };
+}
+
+function softmax(values: readonly number[]): number[] {
+  const max = Math.max(...values);
+  const exps = values.map((v) => Math.exp(v - max));
+  const sum = exps.reduce((a, b) => a + b, 0);
+  return exps.map((e) => e / sum);
+}
+
+/**
+ * Answer a decision on an NLI classifier. The state is the premise. A question
+ * whose criteria are all NLI labels (`entails`, `neutral`, `contradicts`, and
+ * their spellings) is one hypothesis, its instructions, and each option weighs
+ * its label's probability. Any other question is zero-shot: each criterion's
+ * text is a hypothesis of its own, and each option weighs the exponential of
+ * its entailment logit, so the options compete as in zero-shot classification.
+ * Weights are keyed by the provider's labels, in option order. ADR 01024.
+ */
+export async function decideByNli(
+  nli: NliSession,
+  options: LlamaDecideOptions,
+): Promise<LlamaDecideResult> {
+  if (!options.decision) {
+    throw new Error(
+      "This is an NLI classifier: it answers the decision request itself, not lettered prompts.",
+    );
+  }
+  const { state, questions } = options.decision;
+  const premise = typeof state === "string" ? state : JSON.stringify(state, null, 2);
+  const { classifier } = nli;
+  let inputTokens = 0;
+  const weights: Record<string, number>[] = [];
+  for (const [i, question] of questions.entries()) {
+    const letters = options.labels[i] ?? [];
+    const criteria = Object.entries(question.criteria);
+    const asLabels = criteria.map(([id]) => nliLabelOf(id));
+    const direct =
+      asLabels.every((label) => label !== undefined && classifier[label] !== undefined) &&
+      new Set(asLabels).size === asLabels.length;
+    if (direct) {
+      const { logits, inputTokens: used } = await nli.classify(premise, question.instructions);
+      inputTokens += used;
+      const probabilities = softmax(logits);
+      weights.push(
+        Object.fromEntries(
+          letters.map((letter, j) => [letter, probabilities[classifier[asLabels[j]!]!] ?? 0]),
+        ),
+      );
+      continue;
+    }
+    const entailment: number[] = [];
+    for (const [, text] of criteria) {
+      const { logits, inputTokens: used } = await nli.classify(premise, text);
+      inputTokens += used;
+      entailment.push(logits[classifier.entailment] ?? Number.NEGATIVE_INFINITY);
+    }
+    const competing = softmax(entailment);
+    weights.push(Object.fromEntries(letters.map((letter, j) => [letter, competing[j] ?? 0])));
+  }
+  return { weights, usage: { inputTokens, outputTokens: 0 } };
 }
 
 /**
@@ -522,6 +653,8 @@ export interface WorkerContext {
 
 export interface WorkerModel {
   readonly trainContextSize?: number;
+  /** True for an NLI classifier, which is sized by pair, not by chat prompt (ADR 01024). */
+  readonly nliClassifier?: boolean;
   /** One count per text. */
   countTokens(texts: string[]): number[];
   createContext(contextSize: number): Promise<WorkerContext>;
@@ -531,6 +664,7 @@ export interface WorkerModel {
 /** A model whose sessions reuse one idle context — see `reusingContexts`. */
 export interface PooledModel {
   readonly trainContextSize?: number;
+  readonly nliClassifier?: boolean;
   countTokens(texts: string[]): number[];
   createSession(systemPrompt: string, contextSize?: number): Promise<WorkerSession>;
   dispose(): Promise<void>;
@@ -554,6 +688,7 @@ export function reusingContexts(model: WorkerModel): PooledModel {
   let disposed = false;
   return {
     trainContextSize: model.trainContextSize,
+    ...(model.nliClassifier ? { nliClassifier: true } : {}),
     countTokens: (texts) => model.countTokens(texts),
     async createSession(systemPrompt, contextSize = DEFAULT_CONTEXT_SIZE) {
       let context = idle;
@@ -571,6 +706,7 @@ export function reusingContexts(model: WorkerModel): PooledModel {
       return {
         contextSize: session.contextSize,
         sequence: session.sequence,
+        ...(session.nli ? { nli: session.nli } : {}),
         prompt: (text, options) => session.prompt(text, options),
         async dispose() {
           if (ended) return;
@@ -631,8 +767,14 @@ async function nodeLlamaCppBackend(
   options: WorkerBackendOptions,
   hooks: WorkerBackendHooks,
 ): Promise<WorkerBackend> {
-  const { getLlama, getLlamaGpuTypes, LlamaChatSession, LlamaGrammarEvaluationState, TokenMeter } =
-    mod;
+  const {
+    getLlama,
+    getLlamaGpuTypes,
+    LlamaChatSession,
+    LlamaGrammarEvaluationState,
+    TokenMeter,
+    readGgufFileInfo,
+  } = mod;
   const { Gemma4ChatWrapper, QwenChatWrapper } = mod;
 
   /**
@@ -709,6 +851,12 @@ async function nodeLlamaCppBackend(
     },
 
     async loadModel(path) {
+      // An NLI classifier is read through an embedding context with rank
+      // pooling, which returns every classifier output; llama.cpp's converter
+      // writes no pooling type for one, so it is set here. ADR 01024.
+      const header = await readGgufFileInfo(path, { readTensorInfo: false, sourceType: "filesystem" });
+      const nli = nliClassifier(header.metadata as unknown as Record<string, unknown>);
+      if (nli) return loadNliClassifier(llama, path, nli);
       const model = await llama.loadModel({ modelPath: path });
       const decision = nemotronDecisionModel(
         model.fileInfo.metadata as unknown as Record<string, unknown>,
@@ -852,6 +1000,81 @@ async function nodeLlamaCppBackend(
   };
 }
 
+/** Pooling type 4 in llama.cpp: the classifier head's outputs, one per label. */
+const RANK_POOLING = 4;
+
+/**
+ * Load an NLI classifier: the GGUF with its pooling set to rank, and each
+ * session an embedding context whose vector is the classifier's outputs.
+ * Every call here is node-llama-cpp's public API. ADR 01024.
+ */
+async function loadNliClassifier(
+  llama: Awaited<ReturnType<typeof import("node-llama-cpp")["getLlama"]>>,
+  path: string,
+  classifier: NliClassifier,
+): Promise<WorkerModel> {
+  const model = await llama.loadModel({
+    modelPath: path,
+    metadataOverrides: {
+      [classifier.architecture]: { pooling_type: RANK_POOLING },
+    } as Parameters<typeof llama.loadModel>[0]["metadataOverrides"],
+  });
+  const separator = model.tokens.sep ?? model.tokens.eos;
+  if (separator == null) {
+    await model.dispose();
+    throw new Error("This NLI classifier has no separator token, so a pair cannot be built.");
+  }
+  const refuse = (): never => {
+    throw new Error("This is an NLI classifier; it cannot write text. Call decide() on it.");
+  };
+  return {
+    trainContextSize: model.trainContextSize,
+    nliClassifier: true,
+    countTokens: (texts) => texts.map((text) => model.tokenize(text).length),
+    async createContext(contextSize) {
+      const size = Math.min(contextSize, model.trainContextSize ?? contextSize);
+      const embedding = await model.createEmbeddingContext({ contextSize: size });
+      const nli: NliSession = {
+        classifier,
+        async classify(premise, hypothesis) {
+          // [CLS] premise [SEP] hypothesis [SEP]: getEmbeddingFor adds the
+          // model's first and last tokens itself.
+          const tokens = [...model.tokenize(premise), separator, ...model.tokenize(hypothesis)];
+          if (tokens.length + 2 > size) {
+            throw new Error(
+              `This NLI question needs ${tokens.length + 2} tokens, more than the context of ${size} tokens.`,
+            );
+          }
+          const { vector } = await embedding.getEmbeddingFor(tokens);
+          if (vector.length !== classifier.labels.length) {
+            throw new Error(
+              `This NLI classifier returned ${vector.length} outputs for ${classifier.labels.length} ` +
+                `labels; the installed node-llama-cpp may read classifiers differently.`,
+            );
+          }
+          return { logits: [...vector], inputTokens: tokens.length + 2 };
+        },
+      };
+      return {
+        contextSize: size,
+        clear: async () => undefined,
+        dispose: () => embedding.dispose(),
+        session() {
+          return {
+            contextSize: size,
+            nli,
+            prompt: async () => refuse(),
+            async dispose() {},
+          };
+        },
+      };
+    },
+    async dispose() {
+      await model.dispose();
+    },
+  };
+}
+
 /** One request from the parent. Every one gets exactly one reply. */
 export type WorkerRequest = { id: number } & (
   | { op: "init"; moduleUrl: string; options: WorkerBackendOptions }
@@ -921,7 +1144,11 @@ function serve(): void {
         const loaded = reusingContexts(await (await ready()).loadModel(request.path));
         const modelId = nextId++;
         models.set(modelId, loaded);
-        return { modelId, trainContextSize: loaded.trainContextSize };
+        return {
+          modelId,
+          trainContextSize: loaded.trainContextSize,
+          ...(loaded.nliClassifier ? { nliClassifier: true } : {}),
+        };
       }
       case "countTokens":
         return model(request.modelId).countTokens(request.texts);

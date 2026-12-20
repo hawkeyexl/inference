@@ -242,10 +242,11 @@ The `llama-cpp` provider always sends both, so this means a custom `LlamaRuntime
 
 ### `This model is not a decision model, so the decision provider will not ask it.`
 
-The `decision` provider ran in process on a model that is not a Nemotron decision model. It answers from decision models only, never from a text model's letter
+The `decision` provider ran in process on a model that is neither an NLI classifier nor a Nemotron
+decision model. It answers from decision models only, never from a text model's letter
 probabilities.
 
-**Fix:** name a decision model, such as `nemotron-3.5-decision-8b`. To decide with a text model,
+**Fix:** name a decision model, such as `finecat-nli-v2-l` or `nemotron-3.5-decision-8b`. To decide with a text model,
 use the `llama-cpp` provider.
 
 ### `The decision provider runs in process when it has no baseUrl, and "<MODEL>" is not a local model.`
@@ -255,6 +256,43 @@ locally, and it is not a catalog alias, `hf:` URI or `.gguf` path. A server's mo
 Ollama's `nemotron-3.5-decision:8b-gguf-nvfp4`, needs the server's address.
 
 **Fix:** pass `baseUrl` to call a server, or name a local decision model.
+
+### `This is an NLI classifier: it answers the decision request itself, not lettered prompts.`
+
+A local NLI classifier was handed lettered decision prompts without the request they came from.
+The `llama-cpp` provider always sends both, so this means a custom `LlamaRuntime` dropped the
+`decision` field of the options it was given.
+
+**Fix:** pass `LlamaDecideOptions.decision` through to the session unchanged.
+
+### `This is an NLI classifier; it cannot write text. Call decide() on it.`
+
+`completeJSON` or `completeJSONShared` was called on a `llama-cpp` provider whose model is an NLI
+classifier, such as `finecat-nli-v2-l`. It scores entailment and generates no text.
+
+**Fix:** call `decide()` on it, or choose a text model for `completeJSON`.
+
+### `This NLI classifier has no separator token, so a pair cannot be built.`
+
+The GGUF is an NLI classifier, but its tokenizer names no separator or end token to put between the
+premise and the hypothesis.
+
+**Fix:** use a GGUF converted by llama.cpp's own converter, such as the catalog's `finecat-nli-v2-l`.
+
+### `This NLI question needs <N> tokens, more than the context of <M> tokens.`
+
+The state and one hypothesis, with the classifier's three special tokens, are longer than the
+context, which is capped at what the model reads (8192 tokens for FineCat v2).
+
+**Fix:** split the state into shorter windows, or raise `llamaCpp.contextSize` up to the model's limit.
+
+### `This NLI classifier returned <N> outputs for <M> labels; the installed node-llama-cpp may read classifiers differently.`
+
+node-llama-cpp's embedding context returned a vector that is not one score per classifier label.
+The library relies on node-llama-cpp returning the classifier's outputs when pooling is rank, which
+3.22.4 does; a later release may not.
+
+**Fix:** install a node-llama-cpp version the library supports, and report the version that failed.
 
 ### `This Nemotron decision model cannot be read: <REASON>.`
 

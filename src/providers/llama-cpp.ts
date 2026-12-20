@@ -161,6 +161,12 @@ export interface LlamaLoadedModel {
    */
   readonly trainContextSize?: number;
   /**
+   * True for an NLI classifier (ADR 01024). Its context holds one premise and
+   * one hypothesis with three special tokens, not a chat prompt, so it is sized
+   * by pair.
+   */
+  readonly nliClassifier?: boolean;
+  /**
    * Count `text` in this model's own tokens. Optional for the same reason;
    * without it the provider uses the default size and cannot check fit. May
    * be async: the real runtime's tokenizer lives in the worker process.
@@ -322,6 +328,9 @@ const DEFAULT_RESPONSE_RESERVE_TOKENS = 2048;
  * turn, and the one letter read after it.
  */
 const DECIDE_ANSWER_TOKENS = 8;
+
+/** An NLI pair's special tokens: [CLS] premise [SEP] hypothesis [SEP] (ADR 01024). */
+const NLI_PAIR_SPECIAL_TOKENS = 3;
 
 /**
  * Room `stateLimit()` keeps for what the provider adds around a consumer's
@@ -615,12 +624,9 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
     const prompts = questions.map(([, question]) => decisionPrompt(state, question));
 
     const model = await this.load();
-    const plan = await this.contextFor(
-      model,
-      DECIDE_SYSTEM_PROMPT,
-      prompts,
-      DECIDE_ANSWER_TOKENS,
-    );
+    const plan = model.nliClassifier
+      ? await this.nliContextFor(model, state, questions.map(([, question]) => question))
+      : await this.contextFor(model, DECIDE_SYSTEM_PROMPT, prompts, DECIDE_ANSWER_TOKENS);
     const session = await model.createSession(DECIDE_SYSTEM_PROMPT, plan.contextSize);
     try {
       if (!session.decide) {
@@ -653,6 +659,32 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
   }
 
   /**
+   * The context an NLI classifier's decision needs: the state and its longest
+   * hypothesis (a question's instructions, or a criterion's text) with the pair's
+   * special tokens, capped at what the model reads. A pair that does not fit is
+   * refused here rather than cut. ADR 01024.
+   */
+  private async nliContextFor(
+    model: LlamaLoadedModel,
+    state: string,
+    questions: DecideQuestion[],
+  ): Promise<{ contextSize: number }> {
+    const ceiling = this.contextSize ?? model.trainContextSize ?? DEFAULT_CONTEXT_SIZE;
+    if (!model.countTokens) return { contextSize: ceiling };
+    const hypotheses = questions.flatMap((q) => [q.instructions, ...Object.values(q.criteria)]);
+    const longest = Math.max(0, ...(await Promise.all(hypotheses.map((h) => model.countTokens!(h)))));
+    const needed = (await model.countTokens(state)) + longest + NLI_PAIR_SPECIAL_TOKENS;
+    if (needed > ceiling) {
+      throw new InferenceError(
+        `This NLI decision needs ${needed} tokens, more than the ${ceiling} this classifier reads. ` +
+          `Shorten the state, or split it into windows of at most stateLimit() tokens.`,
+      );
+    }
+    // Rounded up to a multiple of 256, so a context is reused across calls.
+    return { contextSize: Math.min(ceiling, Math.ceil(needed / 256) * 256) };
+  }
+
+  /**
    * Tokens a decision accepts for its state plus its longest question: the
    * most `decide` lets a context hold, less the fixed instruction, the chat
    * template's overhead, the answer, and the provider's own framing. The same
@@ -667,6 +699,8 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
   private async stateLimitHere(): Promise<number> {
     const model = await this.load();
     const ceiling = this.contextSize ?? model.trainContextSize ?? DEFAULT_CONTEXT_SIZE;
+    // A classifier reads the state and one hypothesis, with three special tokens.
+    if (model.nliClassifier) return Math.max(0, ceiling - NLI_PAIR_SPECIAL_TOKENS);
     const system = model.countTokens ? await model.countTokens(DECIDE_SYSTEM_PROMPT) : 0;
     return Math.max(
       0,

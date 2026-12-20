@@ -53,6 +53,9 @@ classifier's outputs only through internals: its public `rank()` returns the fir
 a sigmoid. This project won't depend on internals. Revisit if node-llama-cpp adds a public API for
 classifier outputs.
 
+Amended by ADR 01024: node-llama-cpp's public embedding context returns every classifier output
+when pooling is rank, so FineCat NLI v2 L is now the default and Nemotron runs by name.
+
 ### Consequences
 
 - Good, because `{ provider: "decision" }` works offline with no server, after one download.
