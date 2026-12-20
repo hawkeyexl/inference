@@ -191,25 +191,25 @@ export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
     },
     // FineCat publishes safetensors only. These are llama.cpp conversions at
     // Q8_0, the quantization the Doc Detective screen measured (2026-12-20).
-    // ponytail: the repo and sizes below are where the conversions are to be
-    // published, not yet the published blobs; fill both from the Hugging Face
-    // API once they are up (ADR 01024).
+    // Sizes are the Q8_0 files converted and checked on 2026-12-20 (llama.cpp
+    // v1.0.0). ponytail: the repo below is a placeholder until they are
+    // published; confirm sizeBytes against the Hugging Face API then (ADR 01024).
     "finecat-nli-v2-l": {
       uri: "hf:hawkeyexl/finecat-nli-v2-l-GGUF/finecat-nli-v2-l-Q8_0.gguf",
-      sizeBytes: 423_000_000,
+      sizeBytes: 422_531_296,
       license: "Apache-2.0",
       notes:
         "FineCat NLI v2 L (ModernBERT-large), an NLI classifier, for decide() only: it scores " +
         "entailment, neutral and contradiction and cannot write text, so it is never a tier. " +
-        "The decision provider's default: 72% on ANLI round 3, about 75 ms a question on a CPU.",
+        "The decision provider's default: 72% on ANLI round 3, about 49 ms a pair on a CPU.",
     },
     "finecat-nli-v2-m": {
       uri: "hf:hawkeyexl/finecat-nli-v2-m-GGUF/finecat-nli-v2-m-Q8_0.gguf",
-      sizeBytes: 161_000_000,
+      sizeBytes: 160_842_048,
       license: "Apache-2.0",
       notes:
         "FineCat NLI v2 M (Ettin encoder), an NLI classifier, for decide() only. The decision " +
-        "provider's `fast` model: 66% on ANLI round 3, about 28 ms a question on a CPU.",
+        "provider's `fast` model: 66% on ANLI round 3, about 14 ms a pair on a CPU.",
     },
     "gemma-4-e2b-q2": {
       uri: "hf:unsloth/gemma-4-E2B-it-qat-GGUF/gemma-4-E2B-it-qat-UD-Q2_K_XL.gguf",

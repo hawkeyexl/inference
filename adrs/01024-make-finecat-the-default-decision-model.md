@@ -54,13 +54,25 @@ runs the classifier head and returns raw logits, which the worker softmaxes.
 - **Defaults:** `DEFAULT_DECISION_MODEL` is `finecat-nli-v2-l`; `model: "fast"` resolves to
   `FAST_DECISION_MODEL`, `finecat-nli-v2-m`, in the identity and the provider. Nemotron runs in
   process by name, `nemotron-3.5-decision-8b`. With a `baseUrl` nothing changes.
+- **Measured on 2026-12-20**, on a Windows PC, real FineCat v2 weights converted with llama.cpp
+  v1.0.0 and read through node-llama-cpp 3.22.4: all three scores in label order, the same top
+  label as PyTorch on all 12 test pairs. Without the pooling override the call returns a 768-value
+  hidden state, which the worker refuses.
+
+  | Model | File | Largest gap to PyTorch, CPU / CUDA | ms a pair, CPU / CUDA |
+  |---|---|---|---|
+  | finecat-nli-v2-m, Q8_0 | 160,842,048 B | 0.029 / 0.032 | 14 / 7 |
+  | finecat-nli-v2-l, Q8_0 | 422,531,296 B | 0.0023 / 0.0078 | 49 / 9 |
+  | finecat-nli-v2-m, F16 | 301,065,632 B | 0.0005 / 0.0048 | 42 / 6 |
+  | finecat-nli-v2-l, F16 | 793,570,336 B | 0.0002 / 0.0023 | 51 / 8 |
+
 - **Weights:** FineCat publishes safetensors only. The catalog pins Q8_0 conversions made with the
   llama.cpp converter node-llama-cpp bundles, published to a repository this project controls.
 
 ### Consequences
 
 - Good, because the default download drops from 5.2 GB to 423 MB, and a question from about 1.7 s
-  to about 75 ms on a CPU (28 ms for `fast`).
+  to about 49 ms a pair on a CPU (14 ms for `fast`).
 - Good, because every call is public and typed, and no new package is added.
 - Bad, because FineCat is less accurate than Nemotron (72% against 82% on ANLI round 3, at a 0.8
   threshold it misses more true entailments), so a consumer that needs Nemotron must name it.
@@ -79,7 +91,7 @@ runs the classifier head and returns raw logits, which the worker softmaxes.
   `scripts/nli-fixture/` rebuilds the fixture.
 - `test/unit/decision-default.test.ts` pins the defaults, `fast`, and Nemotron by name.
 - `test/integration/live-decision.test.ts`, gated on `INFERENCE_LIVE_NLI_DECISION`, runs real
-  FineCat weights.
+  FineCat weights once they are published.
 
 ## Pros and Cons of the Options
 

@@ -317,8 +317,8 @@ cache key naming it does not pin the weights. Pass a pinned name such as `jev-1.
 
 `decision` answers decisions from a decision model, and only from one. With no `baseUrl` it runs
 the model in process on the `llama-cpp` runtime, with no server. The default is FineCat NLI v2 L
-(`finecat-nli-v2-l`, 423 MB), an NLI classifier; `model: "fast"` picks FineCat NLI v2 M
-(`finecat-nli-v2-m`, 161 MB). Nemotron 3.5 Decision runs by name (`nemotron-3.5-decision-8b`,
+(`finecat-nli-v2-l`, 423 MB, about 49 ms a pair on a CPU), an NLI classifier; `model: "fast"`
+picks FineCat NLI v2 M (`finecat-nli-v2-m`, 161 MB, about 14 ms). Nemotron 3.5 Decision runs by name (`nemotron-3.5-decision-8b`,
 5.2 GB), and so does another decision model's `hf:` URI or `.gguf` path. The first call downloads
 the model into the [models directory](/inference/reference/local-models/#model-files-on-disk). A model that would answer from letter probabilities is refused, and so is
 `completeJSON`. `llamaCpp` options apply as for the `llama-cpp` provider.
