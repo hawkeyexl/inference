@@ -334,15 +334,14 @@ describe("failures", () => {
 });
 
 describe("the factory", () => {
-  it("builds a decision provider with Nemotron 3.5 Decision as its default model", () => {
-    const p = makeProvider({ provider: "decision" });
+  it("builds a server decision provider, Nemotron 3.5 Decision by default, when given a baseUrl", () => {
+    // Without a baseUrl the decision provider runs in process (ADR 01023).
+    const p = makeProvider({ provider: "decision", baseUrl: "http://127.0.0.1:11434" });
     expect(p).toBeInstanceOf(DecisionServerProvider);
     expect(p.modelName()).toBe(NEMOTRON_DECISION_MODEL);
-    expect(DEFAULT_MODELS.decision).toBe(NEMOTRON_DECISION_MODEL);
-    expect(resolveProviderIdentity({ provider: "decision" })).toEqual({
-      provider: "decision",
-      model: NEMOTRON_DECISION_MODEL,
-    });
+    expect(
+      resolveProviderIdentity({ provider: "decision", baseUrl: "http://127.0.0.1:11434" }),
+    ).toEqual({ provider: "decision", model: NEMOTRON_DECISION_MODEL });
   });
 
   it("defaults to Ollama's address", () => {

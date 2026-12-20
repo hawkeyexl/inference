@@ -109,6 +109,8 @@ export interface HostedModel {
   contextSize?: number;
   thoughtTokens?: number;
   maxTokens?: number;
+  /** The decision provider's in-process path: decision models only (ADR 01023). */
+  decisionOnly?: boolean;
 }
 
 /** What every queued call carries besides its model. */

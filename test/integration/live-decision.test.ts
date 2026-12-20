@@ -45,7 +45,8 @@ live("live System One decision server", () => {
   const provider = makeProvider({
     provider: "decision",
     model: process.env["INFERENCE_LIVE_DECISION_MODEL"] ?? NEMOTRON_DECISION_MODEL,
-    ...(baseUrl ? { baseUrl } : {}),
+    // A baseUrl even when skipped: without one the provider runs in process (ADR 01023).
+    baseUrl: baseUrl ?? "http://127.0.0.1:11434",
   });
 
   it("answers clear questions with the expected option, confidently", () => expectClearAnswers(provider), 300_000);
@@ -56,6 +57,9 @@ liveLocal("live in-process decision model", () => {
   const provider = new LlamaCppProvider(localModel ?? "nemotron-3.5-decision-8b");
 
   it("answers clear questions with the expected option, confidently", () => expectClearAnswers(provider), 600_000);
+
+  it("answers the same through the decision provider in process, with no baseUrl", () =>
+    expectClearAnswers(makeProvider({ provider: "decision", model: localModel! })), 600_000);
 
   it("answers the same whichever order the options come in", async () => {
     const res = await provider.decide({

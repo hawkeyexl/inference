@@ -169,6 +169,12 @@ export async function decideOn(
 ): Promise<LlamaDecideResult> {
   const sequence = sequenceOf(session);
   if (sequence.decision) return decideNatively(session, sequence, sequence.decision, options);
+  if (options.decisionOnly) {
+    throw new Error(
+      "This model is not a decision model, so the decision provider will not ask it. " +
+        "Name a decision model, such as nemotron-3.5-decision-8b.",
+    );
+  }
   const rendered = options.prompts.map((p) => sequence.render(p, options.answerPrefix));
   const { results, inputTokens, reuse } = await onSharedStart(
     sequence,

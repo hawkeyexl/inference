@@ -342,13 +342,15 @@ class ModelHost {
   }
 
   private async run(frame: QueuedFrame): Promise<unknown> {
-    const { model, modelsDirectory, gpu, contextSize, thoughtTokens, maxTokens } = frame.model;
+    const { model, modelsDirectory, gpu, contextSize, thoughtTokens, maxTokens, decisionOnly } =
+      frame.model;
     const provider = new LlamaCppProvider(model, {
       modelsDirectory,
       ...(gpu !== undefined ? { gpu } : {}),
       ...(contextSize != null ? { contextSize } : {}),
       ...(thoughtTokens != null ? { thoughtTokens } : {}),
       ...(maxTokens != null ? { maxTokens } : {}),
+      ...(decisionOnly ? { decisionOnly } : {}),
     });
     switch (frame.op) {
       case "completeJSON":

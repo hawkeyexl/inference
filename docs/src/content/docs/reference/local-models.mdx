@@ -53,8 +53,9 @@ in-process, with no server, and `completeJSON` on it throws, because it cannot w
 its input with bidirectional attention and scores options at a mask token, so the provider builds
 the prompt its GGUF describes and evaluates each question whole, instead of the lettered prompt it
 uses for other models. Any GGUF that declares itself a Nemotron decision model is read the same way.
-It is untiered, so `auto` never picks it. A model you already serve is reached with the
-[`decision` provider](/inference/reference/providers/#local-decision-servers) instead; see
+It is untiered, so `auto` never picks it. It is the
+[`decision` provider](/inference/reference/providers/#local-decision-servers)'s default model when
+that provider has no `baseUrl`; with one, the provider reaches a model you already serve. See
 [ADR 01020](https://github.com/hawkeyexl/ts-inference/blob/main/adrs/01020-local-decision-models-over-the-system-one-api.md).
 
 The catalog is a **vetted default set, not a whitelist gate** — any Hugging Face GGUF reference or

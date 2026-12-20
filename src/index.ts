@@ -91,6 +91,7 @@ export type {
 // Local models (llama.cpp). `node-llama-cpp` is an optional peer dependency —
 // importing these names does not load it; constructing a provider does.
 export {
+  DEFAULT_DECISION_MODEL,
   LLAMA_MODELS,
   LLAMA_SELECTORS,
   LLAMA_TIERS,
