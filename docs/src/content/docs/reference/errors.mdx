@@ -240,6 +240,22 @@ The `llama-cpp` provider always sends both, so this means a custom `LlamaRuntime
 
 **Fix:** pass `LlamaDecideOptions.decision` through to the session unchanged.
 
+### `This model is not a decision model, so the decision provider will not ask it.`
+
+The `decision` provider ran in process on a model that is not a Nemotron decision model. It answers from decision models only, never from a text model's letter
+probabilities.
+
+**Fix:** name a decision model, such as `nemotron-3.5-decision-8b`. To decide with a text model,
+use the `llama-cpp` provider.
+
+### `The decision provider runs in process when it has no baseUrl, and "<MODEL>" is not a local model.`
+
+The `decision` provider was given a model name with no `baseUrl`, so it looked for that model
+locally, and it is not a catalog alias, `hf:` URI or `.gguf` path. A server's model name, such as
+Ollama's `nemotron-3.5-decision:8b-gguf-nvfp4`, needs the server's address.
+
+**Fix:** pass `baseUrl` to call a server, or name a local decision model.
+
 ### `This Nemotron decision model cannot be read: <REASON>.`
 
 The GGUF says it is a Nemotron decision model, but its metadata is not what the library reads to

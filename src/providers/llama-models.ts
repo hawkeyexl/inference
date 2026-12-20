@@ -97,6 +97,9 @@ export interface LlamaModelEntry {
  * `tierForBudget` process-wide, and a write to `uri` defeats the pinned-blob
  * invariant the whole catalog exists to hold (ADR 01003).
  */
+/** The decision provider's model when it runs in process (ADR 01023). */
+export const DEFAULT_DECISION_MODEL = "nemotron-3.5-decision-8b";
+
 export const LLAMA_MODELS: Readonly<Record<string, LlamaModelEntry>> =
   deepFreezeEntries({
     "granite-4.1-3b-q2": {

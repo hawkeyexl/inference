@@ -86,8 +86,8 @@ const provider = await makeProviderAsync({});
 | `mock` | scripted responses | — | synthetic |
 
 Two more providers answer decisions only, a probability for each of a fixed set of options:
-`jev`, TypeSafe's hosted model, and `decision`, a decision model you run yourself, such as NVIDIA
-Nemotron 3.5 Decision on Ollama or llama-server. See
+`jev`, TypeSafe's hosted model, and `decision`, NVIDIA Nemotron 3.5 Decision run in process by
+default, or a decision model you serve on Ollama or llama-server, given its `baseUrl`. See
 [Decisions](https://hawkeyexl.github.io/inference/reference/providers/#decisions).
 
 Omit `provider` and the highest-priority one this machine can actually use is detected, ending at

@@ -17,6 +17,7 @@ import { NEMOTRON_DECISION_MODEL, DecisionServerProvider } from "./decision-serv
 import { MockProvider } from "./mock.js";
 import { LlamaCppProvider, defaultLlamaRuntime } from "./llama-cpp.js";
 import {
+  DEFAULT_DECISION_MODEL,
   LLAMA_MODELS,
   aliasForTier,
   defaultLlamaModelsDirectory,
@@ -101,10 +102,10 @@ export const DEFAULT_MODELS: Record<ProviderName, string> = {
   // The alias TypeSafe moves to its newest stable Jev. A decision provider
   // only: it never answers `completeJSON`, and detection never picks it.
   jev: "jev-latest",
-  // NVIDIA Nemotron 3.5 Decision on a local System One server, Ollama's tag
-  // by default. Decisions only, and never detected, for the same reasons as
-  // jev: it cannot answer `completeJSON` (ADR 01020).
-  decision: NEMOTRON_DECISION_MODEL,
+  // Decisions only, and never detected, for the same reasons as jev: it cannot
+  // answer `completeJSON`. In process, Nemotron's catalog alias; with a baseUrl,
+  // its server tag instead — see `defaultModelFor` (ADR 01023, 01020).
+  decision: DEFAULT_DECISION_MODEL,
   mock: "mock-model",
   // A selector, not a pinned model: which weights a tier points at is then a
   // catalog change rather than an API change. Resolving it needs the async
@@ -119,6 +120,18 @@ const DEFAULT_API_KEY_ENV: Record<string, string> = {
 };
 
 export const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+
+/** Whether the decision provider calls a server, rather than running in process. */
+function decisionServerUrl(spec: ProviderSpec): string | undefined {
+  return spec.baseUrl ?? spec.decision?.baseUrl;
+}
+
+function defaultModelFor(provider: ProviderName, spec: ProviderSpec): string {
+  if (provider === "decision" && decisionServerUrl(spec) !== undefined) {
+    return NEMOTRON_DECISION_MODEL;
+  }
+  return DEFAULT_MODELS[provider] ?? "unknown";
+}
 
 export interface ProviderIdentity {
   /** Always concrete — never `"auto"`, so it is safe as cache-key material. */
@@ -146,7 +159,7 @@ export function resolveProviderIdentity(spec: ProviderSpec): ProviderIdentity {
         `(${Object.keys(DEFAULT_MODELS).join(", ")}).`,
     );
   }
-  const model = spec.model ?? DEFAULT_MODELS[spec.provider] ?? "unknown";
+  const model = spec.model ?? defaultModelFor(spec.provider, spec);
   if (spec.provider === "llama-cpp" && isLlamaSelector(model)) {
     throw new InferenceError(
       `llama-cpp model "${model}" is a selector and cannot be resolved ` +
@@ -192,7 +205,7 @@ export async function resolveProviderIdentityAsync(
       : spec.provider;
   const resolved: ProviderSpec = { ...spec, provider };
 
-  const model = spec.model ?? DEFAULT_MODELS[provider] ?? "unknown";
+  const model = spec.model ?? defaultModelFor(provider, spec);
   if (provider !== "llama-cpp" || !isLlamaSelector(model)) {
     return resolveProviderIdentity(resolved);
   }
@@ -271,6 +284,19 @@ export function makeProvider(spec: ProviderSpec): InferenceProvider {
         ...(spec.timeoutMs !== undefined ? { timeoutMs: spec.timeoutMs } : {}),
       });
     case "decision":
+      // No server named: a decision model in process (ADR 01023).
+      if (decisionServerUrl(spec) === undefined) {
+        try {
+          return new LlamaCppProvider(model, { ...(spec.llamaCpp ?? {}), decisionOnly: true });
+        } catch (e) {
+          if (!(e instanceof InferenceError) || !/^Unknown llama-cpp model/.test(e.message)) throw e;
+          throw new InferenceError(
+            `The decision provider runs in process when it has no baseUrl, and "${model}" is ` +
+              `not a local model. To call a decision server, pass baseUrl; to run in process, ` +
+              `name a decision model such as ${DEFAULT_DECISION_MODEL}.`,
+          );
+        }
+      }
       return new DecisionServerProvider(model, {
         ...(spec.decision ?? {}),
         ...(spec.apiKeyEnv != null ? { apiKeyEnv: spec.apiKeyEnv } : {}),
@@ -317,6 +343,8 @@ export async function makeProviderAsync(
   // Both halves must be threaded through: passing only the model would leave a
   // detected provider as `undefined` and throw in `makeProvider`.
   const { provider, model } = await resolveProviderIdentityAsync(spec);
-  if (provider === "llama-cpp") warnIfDownloadPending(spec, model);
+  if (provider === "llama-cpp" || (provider === "decision" && decisionServerUrl(spec) === undefined)) {
+    warnIfDownloadPending(spec, model);
+  }
   return makeProvider({ ...spec, provider, model });
 }

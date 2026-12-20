@@ -157,6 +157,7 @@ const DEFAULT_JEV_BASE_URL = "https://api.typesafe.ai";
 const DEFAULT_DECISION_BASE_URL = "http://127.0.0.1:11434";  // Ollama
 const DEFAULT_DECISION_STATE_LIMIT = 32000;
 const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
+const DEFAULT_DECISION_MODEL = "nemotron-3.5-decision-8b";  // the decision provider in process
 ```
 
 | Provider | Default model | Default key variable |
@@ -165,7 +166,7 @@ const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
 | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `claude-cli` | `claude-sonnet-4-5` | — (local CLI auth) |
 | `jev` | `jev-latest` | `TYPESAFE_API_KEY` |
-| `decision` | `nemotron-3.5-decision:8b-gguf-nvfp4` | — (none sent unless `apiKeyEnv` is set) |
+| `decision` | `nemotron-3.5-decision-8b` in process; `nemotron-3.5-decision:8b-gguf-nvfp4` with a `baseUrl` | — (none sent unless `apiKeyEnv` is set) |
 | `mock` | `mock-model` | — |
 | `llama-cpp` | `auto` | — |
 
@@ -309,23 +310,30 @@ cache key naming it does not pin the weights. Pass a pinned name such as `jev-1.
 
 ## Local decision servers
 
-`decision` reaches a decision model you run yourself, over the same System One API `jev` uses.
-NVIDIA Nemotron 3.5 Decision is the default: an open 8B model that returns a probability for each
-option and generates no text. Every runtime NVIDIA lists for it answers `POST /v1/systemone` with
-this request shape, so the provider is the same whichever one you start. To run Nemotron without
-a server, use `new LlamaCppProvider("nemotron-3.5-decision-8b")`; see
-[local models](/inference/reference/local-models/).
+`decision` answers decisions from a decision model, and only from one. With no `baseUrl` it runs
+the model in process on the `llama-cpp` runtime, with no server: `nemotron-3.5-decision-8b` by
+default, or another decision model's `hf:` URI or `.gguf` path. The first call downloads 5.2 GB
+into the [models directory](/inference/reference/local-models/#model-files-on-disk). A model that would answer from letter probabilities is refused, and so is
+`completeJSON`. `llamaCpp` options apply as for the `llama-cpp` provider.
 
 ```ts
-const provider = makeProvider({ provider: "decision" });   // Ollama on 127.0.0.1:11434
-if (canDecide(provider)) {
-  const { answers, usage } = await provider.decide(request);
+const local = makeProvider({ provider: "decision" });                                // in process
+const served = makeProvider({ provider: "decision", baseUrl: "http://127.0.0.1:11434" }); // Ollama
+if (canDecide(local)) {
+  const { answers, usage } = await local.decide(request);
 }
 ```
 
+See [ADR 01023](https://github.com/hawkeyexl/inference/blob/main/adrs/01023-run-the-decision-provider-in-process-by-default.md).
+
+With a `baseUrl`, `decision` reaches a decision model you run yourself, over the same System One
+API `jev` uses. NVIDIA Nemotron 3.5 Decision is the default then: an open 8B model that returns a
+probability for each option and generates no text. Every runtime NVIDIA lists for it answers
+`POST /v1/systemone` with this request shape, so the provider is the same whichever one you start.
+
 | Runtime | Start it | `baseUrl` | `model` |
 |---|---|---|---|
-| Ollama | `ollama pull nemotron-3.5-decision:8b-gguf-nvfp4` | default | default |
+| Ollama | `ollama pull nemotron-3.5-decision:8b-gguf-nvfp4` | `http://127.0.0.1:11434` | default |
 | llama.cpp | `llama-server -m <gguf>`, a GGUF converted from the BF16 checkpoint with a build from 2026-12-11 or later | `http://127.0.0.1:8080` | any; llama-server answers with the model it loaded |
 | vLLM | NVIDIA's `vllm/vllm-openai:nemotron-3.5-decision-8b` image | `http://127.0.0.1:8000` | `nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16` |
 | SGLang | `sglang serve --model-path nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16` | `http://127.0.0.1:30000` | the same Hugging Face ID |

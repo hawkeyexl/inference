@@ -79,6 +79,11 @@ export interface LlamaDecideOptions {
    * reads it in its own format instead of the prompts (ADR 01020).
    */
   decision?: { state: DecideRequest["state"]; questions: DecideQuestion[] };
+  /**
+   * Refuse a model that would answer from letter probabilities, for the
+   * `decision` provider, which answers from decision models only (ADR 01023).
+   */
+  decisionOnly?: boolean;
 }
 
 /**
@@ -182,6 +187,12 @@ export interface LlamaRuntime {
 export interface LlamaCppProviderOptions {
   /** Injected for tests; defaults to the real `node-llama-cpp` adapter. */
   runtime?: LlamaRuntime;
+  /**
+   * Answer decisions from decision models only, and nothing else: how the
+   * `decision` provider runs in process. A model that would answer from
+   * letter probabilities is refused, and so is `completeJSON` (ADR 01023).
+   */
+  decisionOnly?: boolean;
   /**
    * Thinking budget in tokens, default 0.
    *
@@ -329,6 +340,12 @@ const DECIDE_SYSTEM_PROMPT =
 
 const DECIDE_ANSWER_PREFIX = "Answer:";
 
+const decisionsOnly = (): InferenceError =>
+  new InferenceError(
+    "The decision provider answers decisions only and cannot generate JSON. " +
+      "Use the llama-cpp provider with a text model for completeJSON.",
+  );
+
 export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
   private readonly uri: string;
   private readonly runtime: LlamaRuntime;
@@ -345,6 +362,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
   private readonly cacheKey: string;
   /** Set when calls go through the model host. */
   private readonly route: HostRoute | undefined;
+  private readonly decisionOnly: boolean;
 
   constructor(
     private readonly model: string,
@@ -399,6 +417,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
       defaultLlamaRuntime(options.gpu !== undefined ? { gpu: options.gpu } : {});
     this.thoughtTokens = options.thoughtTokens ?? 0;
     this.maxTokens = options.maxTokens;
+    this.decisionOnly = options.decisionOnly === true;
     this.modelsDirectory =
       options.modelsDirectory ?? defaultLlamaModelsDirectory();
     this.cacheKey = llamaModelKey(this.modelsDirectory, model);
@@ -418,12 +437,13 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
               ...(options.gpu !== undefined ? { gpu: options.gpu } : {}),
               ...(this.contextSize !== undefined ? { contextSize: this.contextSize } : {}),
               ...(this.maxTokens !== undefined ? { maxTokens: this.maxTokens } : {}),
+              ...(this.decisionOnly ? { decisionOnly: true } : {}),
             },
           };
   }
 
   provider(): string {
-    return "llama-cpp";
+    return this.decisionOnly ? "decision" : "llama-cpp";
   }
 
   modelName(): string {
@@ -431,6 +451,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
   }
 
   async completeJSON(req: CompleteJSONRequest): Promise<CompleteJSONResponse> {
+    if (this.decisionOnly) throw decisionsOnly();
     return this.route
       ? callModelHost(this.route, { op: "completeJSON", request: req }, () =>
           this.completeHere(req),
@@ -510,6 +531,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
    * validates each answer; this is its native path. ADR 01018.
    */
   async completeJSONShared(req: SharedJSONRequest): Promise<SharedJSONResponse> {
+    if (this.decisionOnly) throw decisionsOnly();
     if (req.items.length === 0) return { answers: [] };
     return this.route
       ? callModelHost(this.route, { op: "completeJSONShared", request: req }, () =>
@@ -612,6 +634,7 @@ export class LlamaCppProvider implements DecisionProvider, SharedJSONProvider {
         answerPrefix: DECIDE_ANSWER_PREFIX,
         labels: questions.map(([, question]) => lettersFor(question)),
         decision: { state: req.state, questions: questions.map(([, question]) => question) },
+        ...(this.decisionOnly ? { decisionOnly: true } : {}),
       });
       const answers = Object.fromEntries(
         questions.map(([id, question], i) => {
