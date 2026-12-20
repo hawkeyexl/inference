@@ -67,7 +67,8 @@ runs the classifier head and returns raw logits, which the worker softmaxes.
   | finecat-nli-v2-l, F16 | 793,570,336 B | 0.0002 / 0.0023 | 51 / 8 |
 
 - **Weights:** FineCat publishes safetensors only. The catalog pins Q8_0 conversions made with the
-  llama.cpp converter node-llama-cpp bundles, published to a repository this project controls.
+  llama.cpp converter node-llama-cpp bundles, published under the doc-detective Hugging Face
+  account as `doc-detective/finecat-nli-v2-{l,m}-GGUF`.
 
 ### Consequences
 
