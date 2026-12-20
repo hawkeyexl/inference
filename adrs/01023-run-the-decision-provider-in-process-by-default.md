@@ -60,9 +60,9 @@ classifier outputs.
   model.
 - Bad, because the default is a 5.2 GB download and about 1.7 s a question on a CPU, which is slow
   for CI without a GPU.
-- Bad, because `{ provider: "decision" }` with no `baseUrl` used to call Ollama and now runs in
-  process. A consumer of the server path must pass `baseUrl`. That's a breaking change to a provider
-  released on 2026-12-19.
+- Neutral, because `{ provider: "decision" }` with no `baseUrl` used to call Ollama and now runs in
+  process, so the server path needs an explicit `baseUrl`. The provider was released on 2026-12-19
+  and has no known users, so this ships as a minor change, not a major one.
 
 ### Confirmation
 
