@@ -1,0 +1,50 @@
+{
+ "source": "scripts/nli-fixture: a random ModernBertForSequenceClassification, seed 0, converted with llama.cpp v1.0.0",
+ "labels": [
+  "entailment",
+  "neutral",
+  "contradiction"
+ ],
+ "pairs": [
+  {
+   "premise": "The CLI installs with npm install.",
+   "hypothesis": "This page explains how to install the tool.",
+   "tokens": 19,
+   "logits": [
+    -4.347659,
+    -0.436131,
+    0.238783
+   ]
+  },
+  {
+   "premise": "The server listens on port 8080.",
+   "hypothesis": "The command fails without a token.",
+   "tokens": 17,
+   "logits": [
+    -3.717851,
+    -0.837833,
+    1.049846
+   ]
+  },
+  {
+   "premise": "Click Save to keep your changes.",
+   "hypothesis": "Run the tests before you merge.",
+   "tokens": 17,
+   "logits": [
+    -2.5117,
+    2.08281,
+    -1.205376
+   ]
+  },
+  {
+   "premise": "The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install. The server listens on port 8080 and the CLI installs with npm install.",
+   "hypothesis": "This page explains how to install the tool.",
+   "tokens": 491,
+   "logits": [
+    0.826116,
+    0.697046,
+    -1.916557
+   ]
+  }
+ ]
+}

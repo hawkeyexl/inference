@@ -92,6 +92,9 @@ export type {
 // importing these names does not load it; constructing a provider does.
 export {
   DEFAULT_DECISION_MODEL,
+  FAST_DECISION_MODEL,
+  NEMOTRON_LOCAL_DECISION_MODEL,
+  resolveDecisionModel,
   LLAMA_MODELS,
   LLAMA_SELECTORS,
   LLAMA_TIERS,

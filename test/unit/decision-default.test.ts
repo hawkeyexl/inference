@@ -1,8 +1,8 @@
 /**
  * The `decision` provider's two paths: in process when no `baseUrl` is given,
- * defaulting to Nemotron 3.5 Decision's catalog alias, and a System One
- * server when one is.
- * ADR 01023, ADR 01020.
+ * defaulting to FineCat NLI v2 L (`fast`: FineCat M, Nemotron by name), and a
+ * System One server when one is.
+ * ADR 01024, ADR 01023, ADR 01020.
  *
  * The injected `LlamaRuntime` is the permitted double for inference over GGUF
  * weights; real weights run in `test/integration/live-decision.test.ts`.
@@ -10,6 +10,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_DECISION_MODEL,
+  FAST_DECISION_MODEL,
+  NEMOTRON_LOCAL_DECISION_MODEL,
   DecisionServerProvider,
   LLAMA_MODELS,
   LlamaCppProvider,
@@ -65,15 +67,19 @@ const REQUEST = {
 };
 
 describe("the decision provider's default model", () => {
-  it("is Nemotron 3.5 Decision, a catalog entry that is not a tier", () => {
-    expect(DEFAULT_DECISION_MODEL).toBe("nemotron-3.5-decision-8b");
-    expect(LLAMA_MODELS[DEFAULT_DECISION_MODEL]?.tier).toBeUndefined();
+  it("is FineCat NLI v2 L, with FineCat M as fast; neither is a tier", () => {
+    expect(DEFAULT_DECISION_MODEL).toBe("finecat-nli-v2-l");
+    expect(FAST_DECISION_MODEL).toBe("finecat-nli-v2-m");
+    for (const model of [DEFAULT_DECISION_MODEL, FAST_DECISION_MODEL, NEMOTRON_LOCAL_DECISION_MODEL]) {
+      expect(LLAMA_MODELS[model]).toBeDefined();
+      expect(LLAMA_MODELS[model]?.tier).toBeUndefined();
+    }
   });
 
   it("is the catalog alias without a baseUrl, and Nemotron's server tag with one", () => {
     expect(resolveProviderIdentity({ provider: "decision" })).toEqual({
       provider: "decision",
-      model: "nemotron-3.5-decision-8b",
+      model: "finecat-nli-v2-l",
     });
     expect(resolveProviderIdentity({ provider: "decision", baseUrl: "http://gpu:8080" }).model).toBe(
       NEMOTRON_DECISION_MODEL,
@@ -97,7 +103,34 @@ describe("the decision provider in process", () => {
   it("names itself the decision provider, with the model it runs", () => {
     const p = makeProvider({ provider: "decision", llamaCpp: { runtime: runtime().runtime } });
     expect(p.provider()).toBe("decision");
-    expect(p.modelName()).toBe("nemotron-3.5-decision-8b");
+    expect(p.modelName()).toBe("finecat-nli-v2-l");
+  });
+
+  it("resolves fast to FineCat M, in the identity and the provider", () => {
+    expect(resolveProviderIdentity({ provider: "decision", model: "fast" })).toEqual({
+      provider: "decision",
+      model: "finecat-nli-v2-m",
+    });
+    const p = makeProvider({ provider: "decision", model: "fast", llamaCpp: { runtime: runtime().runtime } });
+    expect(p.modelName()).toBe("finecat-nli-v2-m");
+  });
+
+  it("leaves fast alone for a decision server, which names its own models", () => {
+    expect(
+      resolveProviderIdentity({ provider: "decision", model: "fast", baseUrl: "http://gpu:8080" }).model,
+    ).toBe("fast");
+  });
+
+  it("still runs Nemotron 3.5 Decision in process by name", async () => {
+    const r = runtime();
+    const p = makeProvider({
+      provider: "decision",
+      model: NEMOTRON_LOCAL_DECISION_MODEL,
+      llamaCpp: { runtime: r.runtime },
+    });
+    if (!canDecide(p)) throw new Error("must decide");
+    await p.decide(REQUEST);
+    expect(r.loaded[0]).toContain("Nemotron-3.5-Decision-8B");
   });
 
   it("asks the worker to answer from a decision model only", async () => {
@@ -106,7 +139,7 @@ describe("the decision provider in process", () => {
     if (!canDecide(p)) throw new Error("must decide");
     const res = await p.decide(REQUEST);
     expect(r.decides[0]?.decisionOnly).toBe(true);
-    expect(r.loaded[0]).toContain("Nemotron-3.5-Decision-8B");
+    expect(r.loaded[0]).toContain("finecat-nli-v2-l-Q8_0.gguf");
     expect(res.answers["q"]?.choice).toBe("yes");
   });
 

@@ -89,6 +89,16 @@ describe("LLAMA_MODELS catalog", () => {
     expect(entry?.tier).toBeUndefined();
   });
 
+  it("carries FineCat NLI v2 L and M, untiered, as decision-only Q8_0 conversions", () => {
+    for (const alias of ["finecat-nli-v2-l", "finecat-nli-v2-m"]) {
+      const entry = LLAMA_MODELS[alias];
+      expect(entry?.uri, alias).toMatch(new RegExp(`^hf:[^/]+/${alias}-GGUF/${alias}-Q8_0\\.gguf$`));
+      expect(entry?.license, alias).toBe("Apache-2.0");
+      expect(entry?.tier, alias).toBeUndefined();
+    }
+    expect(LLAMA_MODELS["finecat-nli-v2-m"]!.sizeBytes).toBeLessThan(LLAMA_MODELS["finecat-nli-v2-l"]!.sizeBytes);
+  });
+
   it("orders the tiers by ascending weight size", () => {
     // `tierForBudget` walks LLAMA_TIERS in order and keeps the last that fits;
     // a heavier `fast` than `balanced` would make selection non-monotonic.

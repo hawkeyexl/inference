@@ -592,9 +592,10 @@ function workerEntry(): string | undefined {
  */
 class WorkerModelProxy {
   trainContextSize?: number;
+  nliClassifier?: boolean;
   private readonly ids = new Map<
     WorkerHost,
-    Promise<{ modelId: number; trainContextSize?: number }>
+    Promise<{ modelId: number; trainContextSize?: number; nliClassifier?: boolean }>
   >();
 
   constructor(
@@ -605,10 +606,11 @@ class WorkerModelProxy {
   async open(): Promise<void> {
     const loaded = await this.slot.run((host) => this.on(host));
     this.trainContextSize = loaded.trainContextSize;
+    if (loaded.nliClassifier) this.nliClassifier = true;
   }
 
   /** This model's id in `host`, loading it there first if a fallback moved us. */
-  on(host: WorkerHost): Promise<{ modelId: number; trainContextSize?: number }> {
+  on(host: WorkerHost): Promise<{ modelId: number; trainContextSize?: number; nliClassifier?: boolean }> {
     for (const known of this.ids.keys()) if (known.dead) this.ids.delete(known);
     let loaded = this.ids.get(host);
     if (!loaded) {
@@ -794,6 +796,7 @@ function inProcessRuntime(gpu: LlamaGpu): LlamaRuntime {
 function deciding(model: PooledModel): LlamaLoadedModel {
   return {
     trainContextSize: model.trainContextSize,
+    ...(model.nliClassifier ? { nliClassifier: true } : {}),
     countTokens: (text) => model.countTokens([text])[0]!,
     dispose: () => model.dispose(),
     async createSession(systemPrompt, contextSize) {
@@ -829,6 +832,7 @@ export function createWorkerRuntime(options: { gpu?: LlamaGpu } = {}): LlamaRunt
       // spreads a model or session must not lose a class's methods.
       return {
         trainContextSize: model.trainContextSize,
+        ...(model.nliClassifier ? { nliClassifier: true } : {}),
         countTokens: (text) => model.countTokens(text),
         createSession: (systemPrompt, contextSize) =>
           model.createSession(systemPrompt, contextSize),

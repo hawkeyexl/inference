@@ -157,7 +157,9 @@ const DEFAULT_JEV_BASE_URL = "https://api.typesafe.ai";
 const DEFAULT_DECISION_BASE_URL = "http://127.0.0.1:11434";  // Ollama
 const DEFAULT_DECISION_STATE_LIMIT = 32000;
 const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
-const DEFAULT_DECISION_MODEL = "nemotron-3.5-decision-8b";  // the decision provider in process
+const DEFAULT_DECISION_MODEL = "finecat-nli-v2-l";  // the decision provider in process
+const FAST_DECISION_MODEL = "finecat-nli-v2-m";     // its `fast` model
+const NEMOTRON_LOCAL_DECISION_MODEL = "nemotron-3.5-decision-8b";
 ```
 
 | Provider | Default model | Default key variable |
@@ -166,7 +168,7 @@ const DEFAULT_DECISION_MODEL = "nemotron-3.5-decision-8b";  // the decision prov
 | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` |
 | `claude-cli` | `claude-sonnet-4-5` | — (local CLI auth) |
 | `jev` | `jev-latest` | `TYPESAFE_API_KEY` |
-| `decision` | `nemotron-3.5-decision-8b` in process; `nemotron-3.5-decision:8b-gguf-nvfp4` with a `baseUrl` | — (none sent unless `apiKeyEnv` is set) |
+| `decision` | `finecat-nli-v2-l` in process (`fast`: `finecat-nli-v2-m`); `nemotron-3.5-decision:8b-gguf-nvfp4` with a `baseUrl` | — (none sent unless `apiKeyEnv` is set) |
 | `mock` | `mock-model` | — |
 | `llama-cpp` | `auto` | — |
 
@@ -311,9 +313,11 @@ cache key naming it does not pin the weights. Pass a pinned name such as `jev-1.
 ## Local decision servers
 
 `decision` answers decisions from a decision model, and only from one. With no `baseUrl` it runs
-the model in process on the `llama-cpp` runtime, with no server: `nemotron-3.5-decision-8b` by
-default, or another decision model's `hf:` URI or `.gguf` path. The first call downloads 5.2 GB
-into the [models directory](/inference/reference/local-models/#model-files-on-disk). A model that would answer from letter probabilities is refused, and so is
+the model in process on the `llama-cpp` runtime, with no server. The default is FineCat NLI v2 L
+(`finecat-nli-v2-l`, 423 MB), an NLI classifier; `model: "fast"` picks FineCat NLI v2 M
+(`finecat-nli-v2-m`, 161 MB). Nemotron 3.5 Decision runs by name (`nemotron-3.5-decision-8b`,
+5.2 GB), and so does another decision model's `hf:` URI or `.gguf` path. The first call downloads
+the model into the [models directory](/inference/reference/local-models/#model-files-on-disk). A model that would answer from letter probabilities is refused, and so is
 `completeJSON`. `llamaCpp` options apply as for the `llama-cpp` provider.
 
 ```ts
@@ -324,7 +328,20 @@ if (canDecide(local)) {
 }
 ```
 
-See [ADR 01023](https://github.com/hawkeyexl/inference/blob/main/adrs/01023-run-the-decision-provider-in-process-by-default.md).
+An NLI classifier scores whether the state (the premise) entails a statement (the hypothesis).
+A question whose criteria are `entails`, `neutral` and `contradicts` (or `entailment`,
+`contradiction`, and the like) is one hypothesis, its `instructions`, and each option gets its
+label's probability. Any other question is zero-shot: each criterion's text is a hypothesis of its
+own, and the options compete on entailment. Write such criteria as statements that stand alone,
+such as `"Payments are failing."`, not answers such as `"It does not."`.
+
+| Question | Asks the model | Option probabilities |
+|---|---|---|
+| criteria are NLI labels | the state against `instructions`, once | the classifier's |
+| any other criteria | the state against each criterion's text | a softmax over their entailment |
+
+See [ADR 01024](https://github.com/hawkeyexl/inference/blob/main/adrs/01024-make-finecat-the-default-decision-model.md)
+and [ADR 01023](https://github.com/hawkeyexl/inference/blob/main/adrs/01023-run-the-decision-provider-in-process-by-default.md).
 
 With a `baseUrl`, `decision` reaches a decision model you run yourself, over the same System One
 API `jev` uses. NVIDIA Nemotron 3.5 Decision is the default then: an open 8B model that returns a
