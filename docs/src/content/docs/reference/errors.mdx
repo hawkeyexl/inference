@@ -257,6 +257,14 @@ Ollama's `nemotron-3.5-decision:8b-gguf-nvfp4`, needs the server's address.
 
 **Fix:** pass `baseUrl` to call a server, or name a local decision model.
 
+### `This is an NLI classifier: it answers the decision request itself, not lettered prompts.`
+
+A local NLI classifier was handed lettered decision prompts without the request they came from.
+The `llama-cpp` provider always sends both, so this means a custom `LlamaRuntime` dropped the
+`decision` field of the options it was given.
+
+**Fix:** pass `LlamaDecideOptions.decision` through to the session unchanged.
+
 ### `This is an NLI classifier; it cannot write text. Call decide() on it.`
 
 `completeJSON` or `completeJSONShared` was called on a `llama-cpp` provider whose model is an NLI
