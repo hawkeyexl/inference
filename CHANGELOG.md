@@ -1,3 +1,10 @@
+# [0.8.0](https://github.com/hawkeyexl/inference/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* **decision:** run the decision provider in process by default, on decision models only ([#19](https://github.com/hawkeyexl/inference/issues/19)) ([bd48565](https://github.com/hawkeyexl/inference/commit/bd48565dca238ec5a2af64253b2a9c1d050fd2ff))
+
 # [0.7.0](https://github.com/hawkeyexl/inference/compare/v0.6.0...v0.7.0) (2026-12-19)
 
 
