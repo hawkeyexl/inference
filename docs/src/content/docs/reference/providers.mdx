@@ -160,6 +160,9 @@ const NEMOTRON_DECISION_MODEL = "nemotron-3.5-decision:8b-gguf-nvfp4";
 const DEFAULT_DECISION_MODEL = "finecat-nli-v2-l";  // the decision provider in process
 const FAST_DECISION_MODEL = "finecat-nli-v2-m";     // its `fast` model
 const NEMOTRON_LOCAL_DECISION_MODEL = "nemotron-3.5-decision-8b";
+
+// In process, "fast" is FAST_DECISION_MODEL; any other name is itself.
+function resolveDecisionModel(model: string): string;
 ```
 
 | Provider | Default model | Default key variable |
