@@ -1,3 +1,10 @@
+# [0.9.0-finecat-decision.2](https://github.com/hawkeyexl/inference/compare/v0.9.0-finecat-decision.1...v0.9.0-finecat-decision.2) (2026-12-20)
+
+
+### Features
+
+* **decision:** point FineCat at the doc-detective Hugging Face account ([63e89db](https://github.com/hawkeyexl/inference/commit/63e89db71428227eb6d962ab1ceb799a33c9c49d))
+
 # [0.9.0-finecat-decision.1](https://github.com/hawkeyexl/inference/compare/v0.8.0...v0.9.0-finecat-decision.1) (2026-12-20)
 
 
